@@ -1,0 +1,12 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // すべてのユーザーが読み書き可能（開発用）
+    // 本番環境では適切な認証ルールに変更してください
+    match /{allPaths=**} {
+      allow read, write: if true;
+    }
+  }
+}
+

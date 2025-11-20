@@ -1,0 +1,30 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // キーワードコレクション
+    match /keywords/{keywordId} {
+      allow read, write: if true;  // 開発用：すべて許可
+    }
+    
+    // 楽曲コレクション
+    match /tracks/{trackId} {
+      allow read, write: if true;  // 開発用：すべて許可
+    }
+    
+    // プレイリストコレクション
+    match /playlists/{playlistId} {
+      allow read, write: if true;  // 開発用：すべて許可
+    }
+    
+    // プレイリストセットコレクション
+    match /playlistSets/{setId} {
+      allow read, write: if true;  // 開発用：すべて許可
+    }
+    
+    // その他のコレクション（デフォルトで拒否）
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
