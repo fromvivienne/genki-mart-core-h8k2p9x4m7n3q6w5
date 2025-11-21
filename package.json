@@ -8,8 +8,8 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "deploy": "nuxt generate && firebase deploy",
-    "deploy:hosting": "nuxt generate && firebase deploy --only hosting",
+    "deploy": "DEPLOY_DATE=$(date '+%Y/%m/%d %H:%M') nuxt generate && firebase deploy",
+    "deploy:hosting": "DEPLOY_DATE=$(date '+%Y/%m/%d %H:%M') nuxt generate && firebase deploy --only hosting",
     "deploy:firestore": "firebase deploy --only firestore",
     "deploy:storage": "firebase deploy --only storage"
   },

@@ -101,6 +101,58 @@
               {{ playbackStatus }}
             </div>
           </div>
+
+          <!-- VUメーター -->
+          <div v-if="isPlaying" class="vu-meter">
+            <div class="vu-meter-label">
+              <span class="mdi mdi-waveform"></span> 音声レベル
+              <span class="vu-meter-value">{{ Math.round(currentAudioLevel) }}%</span>
+            </div>
+            <div class="vu-meter-container">
+              <div class="vu-meter-scale">
+                <span class="scale-mark">MIN</span>
+                <span class="scale-mark">-20</span>
+                <span class="scale-mark">-10</span>
+                <span class="scale-mark">-5</span>
+                <span class="scale-mark scale-mark-zero">0</span>
+                <span class="scale-mark scale-mark-red">+3</span>
+                <span class="scale-mark scale-mark-red">MAX</span>
+              </div>
+              <div class="vu-meter-bar">
+                <!-- 背景のグラデーション -->
+                <div class="vu-meter-background"></div>
+                <!-- 実際の音量バー -->
+                <div 
+                  class="vu-meter-fill" 
+                  :style="{ width: `${currentAudioLevel}%` }"
+                ></div>
+                <!-- ピークインジケーター -->
+                <div 
+                  class="vu-meter-peak" 
+                  :style="{ left: `${peakLevel}%` }"
+                ></div>
+              </div>
+            </div>
+            
+            <!-- 楽曲統計 -->
+            <div v-if="trackStats.sampleCount > 0" class="track-stats">
+              <div class="stats-title">この楽曲の音量統計</div>
+              <div class="stats-grid">
+                <div class="stat-item">
+                  <span class="stat-label">最小</span>
+                  <span class="stat-value">{{ Math.round(trackStats.minLevel) }}%</span>
+                </div>
+                <div class="stat-item">
+                  <span class="stat-label">平均</span>
+                  <span class="stat-value">{{ Math.round(trackStats.avgLevel) }}%</span>
+                </div>
+                <div class="stat-item">
+                  <span class="stat-label">最大</span>
+                  <span class="stat-value">{{ Math.round(trackStats.maxLevel) }}%</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- コントロールボタン -->
@@ -181,13 +233,6 @@
           次のプレイリスト切り替え: {{ nextPlaylistChange.time }} ({{ nextPlaylistChange.name }})
         </div>
 
-        <!-- バックグラウンド再生情報 -->
-        <div v-if="isPlaying" class="background-playback-info">
-          <div class="info-item">
-            <span class="mdi mdi-music-box-multiple"></span>
-            <span class="info-text">バックグラウンド再生対応</span>
-          </div>
-        </div>
       </div>
 
       <!-- セット未選択時 -->
@@ -199,12 +244,27 @@
       </div>
     </div>
 
+    <!-- フッタ -->
+    <div class="page-footer">
+      Ver. {{ deployDate }}
+    </div>
+
     <!-- Audio要素（非表示） -->
     <audio 
-      ref="audioElement" 
+      ref="audioElement"
+      crossorigin="anonymous"
       @ended="onTrackEnded"
       @timeupdate="onTimeUpdate"
       @error="onAudioError"
+      @loadstart="() => console.log('🔄 audio loadstart')"
+      @loadeddata="() => console.log('📦 audio loadeddata')"
+      @loadedmetadata="() => console.log('📝 audio loadedmetadata')"
+      @canplay="() => console.log('✅ audio canplay')"
+      @canplaythrough="() => console.log('✅✅ audio canplaythrough')"
+      @playing="() => console.log('▶️ audio playing')"
+      @pause="() => console.log('⏸️ audio pause')"
+      @waiting="() => console.log('⏳ audio waiting')"
+      @stalled="() => console.log('⚠️ audio stalled')"
     ></audio>
   </div>
 </template>
@@ -218,6 +278,10 @@ import { useToast } from '../../composables/useToast'
 
 const toast = useToast()
 const { firestore, storage } = useFirebase()
+const config = useRuntimeConfig()
+
+// デプロイ日を取得
+const deployDate = config.public.deployDate || 'Unknown'
 
 // 状態管理
 const sets = ref([])
@@ -230,6 +294,27 @@ const isPlaying = ref(false)
 const isPaused = ref(false)
 const audioElement = ref(null)
 const currentTime = ref(0)
+
+// Web Audio API - 音量自動正規化用
+const audioContext = ref(null)
+const sourceNode = ref(null)
+const compressorNode = ref(null)
+const gainNode = ref(null)
+const analyserNode = ref(null)
+const currentAudioLevel = ref(0) // VUメーター用の現在の音量レベル（0-100%）
+const peakLevel = ref(0) // ピークレベル
+const animationFrameId = ref(null)
+
+// 楽曲ごとの音量統計
+const trackStats = ref({
+  trackId: null,
+  trackTitle: '',
+  minLevel: 100,
+  maxLevel: 0,
+  avgLevel: 0,
+  sampleCount: 0,
+  totalLevel: 0
+})
 
 // バックグラウンド再生サポート
 const isPageVisible = ref(true)
@@ -248,13 +333,6 @@ const toggleInstallGuide = () => {
   showInstallGuide.value = !showInstallGuide.value
 }
 
-// 現在のトラックが変更されたらMedia Sessionを更新
-watch(currentTrack, () => {
-  if (isPlaying.value) {
-    updateMediaSession()
-  }
-})
-
 // Computed
 const currentPlaylist = computed(() => 
   playlists.value.find(p => p.id === currentPlaylistId.value)
@@ -266,6 +344,13 @@ const currentTrack = computed(() => {
   }
   const trackId = currentPlaylist.value.tracks[currentTrackIndex.value]
   return tracks.value.find(t => t.id === trackId)
+})
+
+// 現在のトラックが変更されたらMedia Sessionを更新
+watch(currentTrack, () => {
+  if (isPlaying.value) {
+    updateMediaSession()
+  }
 })
 
 const playbackProgress = computed(() => {
@@ -387,12 +472,38 @@ const selectAppropriatePlaylist = () => {
 
 // 再生制御
 const resumePlayback = async () => {
+  console.log('▶️ resumePlayback呼び出し')
+  
+  // Web Audio APIの初期化（初回のみ）
+  if (!audioContext.value) {
+    console.log('Web Audio API未初期化のため初期化します')
+    initWebAudio()
+  }
+  
+  // AudioContextをresumeする（ブラウザのautoplay制限対策）
+  if (audioContext.value) {
+    console.log('AudioContext state:', audioContext.value.state)
+    if (audioContext.value.state === 'suspended') {
+      console.log('AudioContextがsuspendedのためresumeします')
+      await audioContext.value.resume()
+      console.log('AudioContext resume完了, 新しいstate:', audioContext.value.state)
+    }
+  } else {
+    console.warn('⚠️ AudioContextが初期化されていません')
+  }
+  
   // 一時停止からの再開
   if (isPaused.value) {
+    console.log('一時停止からの再開')
     if (audioElement.value) {
       await audioElement.value.play()
       isPlaying.value = true
       isPaused.value = false
+      
+      // ビジュアライザーを再開
+      if (analyserNode.value) {
+        startVisualizer()
+      }
       
       // Media Session更新
       updateMediaSession()
@@ -404,6 +515,7 @@ const resumePlayback = async () => {
   
   // 初回再生開始
   try {
+    console.log('初回再生開始処理')
     const playlist = selectAppropriatePlaylist()
     if (!playlist) {
       toast.error('再生可能なプレイリストがありません')
@@ -432,7 +544,7 @@ const resumePlayback = async () => {
 
     toast.success(`再生開始: ${playlist.name}`)
   } catch (error) {
-    console.error('再生開始エラー:', error)
+    console.error('❌ 再生開始エラー:', error)
     toast.error('再生の開始に失敗しました')
   }
 }
@@ -443,6 +555,9 @@ const pausePlayback = () => {
   }
   isPlaying.value = false
   isPaused.value = true
+  
+  // ビジュアライザーを停止
+  stopVisualizer()
   
   toast.info('一時停止しました')
 }
@@ -455,16 +570,23 @@ const stopPlayback = () => {
   isPlaying.value = false
   isPaused.value = false
   currentTime.value = 0
+  
+  // ビジュアライザーを停止
+  stopVisualizer()
 
   toast.info('再生を停止しました')
 }
 
 const playCurrentTrack = async () => {
+  console.log('🎵 playCurrentTrack呼び出し')
+  
   if (!currentTrack.value) {
-    console.error('再生する楽曲がありません')
+    console.error('❌ 再生する楽曲がありません')
     toast.error('再生する楽曲が見つかりません')
     return
   }
+
+  console.log('再生する楽曲:', currentTrack.value.title)
 
   try {
     if (!currentTrack.value.filePath) {
@@ -472,19 +594,37 @@ const playCurrentTrack = async () => {
     }
 
     // filePathからURLを取得
+    console.log('Firebase StorageからURL取得中:', currentTrack.value.filePath)
     const fileRef = storageRef(storage, currentTrack.value.filePath)
     const audioUrl = await getDownloadURL(fileRef)
+    console.log('URL取得成功:', audioUrl.substring(0, 50) + '...')
     
     if (audioElement.value) {
+      console.log('audioElement.srcに設定します')
       audioElement.value.src = audioUrl
+      console.log('audioElement.play()を呼び出します')
       await audioElement.value.play()
+      console.log('✅ 再生開始成功')
+      
+      // AudioContextの状態確認
+      if (audioContext.value) {
+        console.log('AudioContext state after play:', audioContext.value.state)
+      }
+      
+      // ビジュアライザーを開始（既に開始済みでも再度呼ぶ）
+      if (analyserNode.value && isPlaying.value && !animationFrameId.value) {
+        console.log('🎨 ビジュアライザーを起動します')
+        startVisualizer()
+      }
       
       // Media Session更新（曲が変わったとき）
       updateMediaSession()
+    } else {
+      console.error('❌ audioElementがnullです')
     }
   } catch (error) {
-    console.error('楽曲再生エラー:', error)
-    toast.error('楽曲の再生に失敗しました')
+    console.error('❌ 楽曲再生エラー:', error)
+    toast.error('楽曲の再生に失敗しました: ' + error.message)
   }
 }
 
@@ -545,8 +685,145 @@ const onTimeUpdate = () => {
   }
 }
 
+// 楽曲統計のリセット
+const resetTrackStats = () => {
+  if (!currentTrack.value) return
+  
+  trackStats.value = {
+    trackId: currentTrack.value.id,
+    trackTitle: currentTrack.value.title,
+    minLevel: 100,
+    maxLevel: 0,
+    avgLevel: 0,
+    sampleCount: 0,
+    totalLevel: 0
+  }
+  console.log('📊 楽曲統計をリセット:', currentTrack.value.title)
+}
+
+// 楽曲統計の更新
+const updateTrackStats = (level) => {
+  if (!currentTrack.value) return
+  
+  // 楽曲が変わったらリセット
+  if (trackStats.value.trackId !== currentTrack.value.id) {
+    resetTrackStats()
+  }
+  
+  // 統計を更新
+  trackStats.value.sampleCount++
+  trackStats.value.totalLevel += level
+  trackStats.value.minLevel = Math.min(trackStats.value.minLevel, level)
+  trackStats.value.maxLevel = Math.max(trackStats.value.maxLevel, level)
+  trackStats.value.avgLevel = trackStats.value.totalLevel / trackStats.value.sampleCount
+}
+
+// VUメーターの更新
+const startVisualizer = () => {
+  console.log('🎨 VUメーター開始')
+  
+  if (!analyserNode.value) {
+    console.error('❌ analyserNode が存在しません')
+    return
+  }
+  
+  console.log('✅ analyserNode OK, 音量分析開始')
+  
+  const bufferLength = analyserNode.value.frequencyBinCount
+  const dataArray = new Uint8Array(bufferLength)
+  console.log('bufferLength:', bufferLength)
+  
+  let frameCount = 0
+  let peakHoldCounter = 0
+  const peakHoldTime = 30 // ピークを保持するフレーム数（約0.5秒）
+  
+  // 楽曲統計をリセット
+  resetTrackStats()
+  
+  const updateVisualizer = () => {
+    if (!isPlaying.value || !analyserNode.value) {
+      // 停止時はレベルをゼロに
+      currentAudioLevel.value = 0
+      peakLevel.value = 0
+      console.log('⏸️ VUメーター停止（再生中ではない）')
+      return
+    }
+    
+    // 周波数データを取得
+    analyserNode.value.getByteFrequencyData(dataArray)
+    
+    // 全周波数帯域の平均値を計算（RMS: Root Mean Square）
+    let sum = 0
+    for (let i = 0; i < bufferLength; i++) {
+      sum += dataArray[i] * dataArray[i]
+    }
+    const rms = Math.sqrt(sum / bufferLength)
+    
+    // 0-100%に正規化（増幅して見やすく）
+    const level = Math.min(100, (rms / 255) * 200)
+    currentAudioLevel.value = level
+    
+    // 楽曲統計を更新（0.5秒に1回、フレーム30回ごと）
+    if (frameCount % 30 === 0) {
+      updateTrackStats(level)
+    }
+    
+    // ピークレベルの更新
+    if (level > peakLevel.value) {
+      peakLevel.value = level
+      peakHoldCounter = 0
+    } else {
+      peakHoldCounter++
+      if (peakHoldCounter > peakHoldTime) {
+        // ピークを徐々に減衰
+        peakLevel.value = Math.max(0, peakLevel.value - 0.5)
+      }
+    }
+    
+    // デバッグ: 最初の10フレームだけログ出力
+    if (frameCount < 10) {
+      console.log(`フレーム ${frameCount}: レベル=${Math.round(level)}%, ピーク=${Math.round(peakLevel.value)}%`)
+    }
+    
+    frameCount++
+    
+    // 次のフレームを予約
+    animationFrameId.value = requestAnimationFrame(updateVisualizer)
+  }
+  
+  // アニメーション開始
+  console.log('✅ VUメーターアニメーション開始')
+  updateVisualizer()
+}
+
+// VUメーターの停止
+const stopVisualizer = () => {
+  if (animationFrameId.value) {
+    cancelAnimationFrame(animationFrameId.value)
+    animationFrameId.value = null
+  }
+  currentAudioLevel.value = 0
+  peakLevel.value = 0
+  
+  // 統計情報をコンソールに出力
+  if (trackStats.value.sampleCount > 0) {
+    console.log('📊 楽曲統計:', {
+      楽曲: trackStats.value.trackTitle,
+      最小: Math.round(trackStats.value.minLevel) + '%',
+      平均: Math.round(trackStats.value.avgLevel) + '%',
+      最大: Math.round(trackStats.value.maxLevel) + '%',
+      サンプル数: trackStats.value.sampleCount
+    })
+  }
+}
+
 const onAudioError = (error) => {
-  console.error('Audio再生エラー:', error)
+  console.error('❌ Audio再生エラー:', error)
+  if (audioElement.value) {
+    console.error('audioElement.error:', audioElement.value.error)
+    console.error('audioElement.networkState:', audioElement.value.networkState)
+    console.error('audioElement.readyState:', audioElement.value.readyState)
+  }
   toast.error('音声ファイルの読み込みに失敗しました')
 }
 
@@ -558,6 +835,64 @@ const onSetChange = async () => {
   currentPlaylistId.value = ''
   currentTrackIndex.value = 0
   await loadPlaylists()
+}
+
+// Web Audio API - 音量自動正規化の初期化
+const initWebAudio = () => {
+  // 既に初期化済みの場合はスキップ
+  if (audioContext.value || !audioElement.value) {
+    console.log('Web Audio API: 既に初期化済みまたはaudioElementが未準備')
+    return
+  }
+  
+  try {
+    console.log('Web Audio API: 初期化開始')
+    
+    // AudioContextを作成
+    audioContext.value = new (window.AudioContext || window.webkitAudioContext)()
+    console.log('AudioContext作成完了, state:', audioContext.value.state)
+    
+    // MediaElementSourceNodeを作成（既存のaudioElementを使用）
+    // 注意: この時点でaudioElementからの直接出力は停止し、Web Audio APIを経由するようになる
+    sourceNode.value = audioContext.value.createMediaElementSource(audioElement.value)
+    console.log('MediaElementSourceNode作成完了')
+    
+    // DynamicsCompressorNode - 音量を自動圧縮・正規化
+    compressorNode.value = audioContext.value.createDynamicsCompressor()
+    compressorNode.value.threshold.setValueAtTime(-24, audioContext.value.currentTime) // dB
+    compressorNode.value.knee.setValueAtTime(30, audioContext.value.currentTime)
+    compressorNode.value.ratio.setValueAtTime(12, audioContext.value.currentTime)
+    compressorNode.value.attack.setValueAtTime(0.003, audioContext.value.currentTime) // 秒
+    compressorNode.value.release.setValueAtTime(0.25, audioContext.value.currentTime) // 秒
+    console.log('DynamicsCompressor設定完了')
+    
+    // GainNode - 全体の音量調整
+    gainNode.value = audioContext.value.createGain()
+    gainNode.value.gain.setValueAtTime(1.0, audioContext.value.currentTime)
+    console.log('GainNode設定完了, gain:', gainNode.value.gain.value)
+    
+    // AnalyserNode - 音声データの分析（ビジュアライザー用）
+    analyserNode.value = audioContext.value.createAnalyser()
+    analyserNode.value.fftSize = 256 // FFTサイズ（周波数分析の精度）
+    analyserNode.value.smoothingTimeConstant = 0.8 // スムージング
+    console.log('AnalyserNode作成完了')
+    
+    // ノードを接続: source → compressor → gain → analyser → destination
+    sourceNode.value.connect(compressorNode.value)
+    compressorNode.value.connect(gainNode.value)
+    gainNode.value.connect(analyserNode.value)
+    analyserNode.value.connect(audioContext.value.destination)
+    console.log('ノード接続完了: source → compressor → gain → analyser → destination')
+    
+    // ビジュアライザーの更新を開始
+    startVisualizer()
+    
+    console.log('✅ Web Audio API 音量自動正規化を初期化しました')
+    toast.success('音量自動正規化を有効にしました')
+  } catch (error) {
+    console.error('❌ Web Audio API初期化エラー:', error)
+    toast.error('音声処理の初期化に失敗しました: ' + error.message)
+  }
 }
 
 // ヘルパー関数
@@ -633,6 +968,9 @@ const handleVisibilityChange = () => {
 
 // ライフサイクル
 onMounted(async () => {
+  console.log('🚀 onMounted開始')
+  console.log('audioElement:', audioElement.value)
+  
   await Promise.all([loadSets(), loadTracks()])
   
   if (!selectedSetId.value && sets.value.length > 0) {
@@ -650,6 +988,9 @@ onMounted(async () => {
     }
   }
   
+  // audioElementの確認
+  console.log('audioElement確認:', audioElement.value ? '✅ OK' : '❌ NG')
+  
   // Page Visibility APIのイベントリスナーを追加
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -660,6 +1001,27 @@ onMounted(async () => {
 onUnmounted(() => {
   if (isPlaying.value) {
     stopPlayback()
+  }
+  
+  // ビジュアライザーを停止
+  stopVisualizer()
+  
+  // Web Audio APIのクリーンアップ
+  if (audioContext.value) {
+    if (sourceNode.value) {
+      sourceNode.value.disconnect()
+    }
+    if (compressorNode.value) {
+      compressorNode.value.disconnect()
+    }
+    if (gainNode.value) {
+      gainNode.value.disconnect()
+    }
+    if (analyserNode.value) {
+      analyserNode.value.disconnect()
+    }
+    audioContext.value.close()
+    audioContext.value = null
   }
   
   // Page Visibility APIのイベントリスナーを削除
@@ -685,6 +1047,17 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* フッタ */
+.page-footer {
+  flex-shrink: 0;
+  padding: 0.75rem 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #9ca3af;
+  background-color: #f9fafb;
+  border-top: 1px solid #e5e7eb;
 }
 
 .page-header {
@@ -775,14 +1148,14 @@ onUnmounted(() => {
 .playback-info {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  margin-bottom: 2rem;
+  gap: 0.625rem;
+  margin-bottom: 1.5rem;
 }
 
 .info-card {
-  padding: 1.25rem;
+  padding: 0.75rem 1rem;
   background-color: #f9fafb;
-  border-radius: 0.5rem;
+  border-radius: 0.375rem;
   border: 1px solid #e5e7eb;
 }
 
@@ -793,7 +1166,7 @@ onUnmounted(() => {
   font-size: 0.875rem;
   font-weight: 600;
   color: #6b7280;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.375rem;
 }
 
 .info-value {
@@ -989,6 +1362,152 @@ onUnmounted(() => {
   justify-content: space-between;
   font-size: 0.875rem;
   color: #6b7280;
+}
+
+/* VUメーター */
+.vu-meter {
+  padding: 0.75rem 1rem;
+  background-color: #1f2937;
+  border-radius: 0.375rem;
+  border: 1px solid #374151;
+  margin-bottom: 1rem;
+}
+
+.vu-meter-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #9ca3af;
+  margin-bottom: 0.375rem;
+}
+
+.vu-meter-value {
+  font-family: 'Courier New', monospace;
+  color: #10b981;
+  font-size: 0.75rem;
+}
+
+.vu-meter-container {
+  width: 100%;
+}
+
+.vu-meter-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.25rem;
+  font-size: 0.6rem;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.scale-mark-zero {
+  color: #fbbf24;
+}
+
+.scale-mark-red {
+  color: #ef4444;
+}
+
+.vu-meter-bar {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  background-color: #111827;
+  border-radius: 0.25rem;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.vu-meter-background {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    to right,
+    #10b981 0%,
+    #10b981 60%,
+    #fbbf24 60%,
+    #fbbf24 85%,
+    #ef4444 85%,
+    #ef4444 100%
+  );
+  opacity: 0.2;
+}
+
+.vu-meter-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: linear-gradient(
+    to right,
+    #10b981 0%,
+    #10b981 60%,
+    #fbbf24 60%,
+    #fbbf24 85%,
+    #ef4444 85%,
+    #ef4444 100%
+  );
+  transition: width 0.05s ease-out;
+  box-shadow: 0 0 20px currentColor;
+}
+
+.vu-meter-peak {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background-color: #ffffff;
+  box-shadow: 0 0 6px #ffffff;
+  transition: left 0.1s ease-out;
+}
+
+/* 楽曲統計 */
+.track-stats {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #374151;
+}
+
+.stats-title {
+  font-size: 0.7rem;
+  color: #9ca3af;
+  margin-bottom: 0.5rem;
+  text-align: center;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.stat-label {
+  font-size: 0.65rem;
+  color: #6b7280;
+}
+
+.stat-value {
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+  color: #10b981;
+  font-weight: 600;
+}
+
+.stat-avg {
+  color: #fbbf24;
+  font-size: 0.9rem;
 }
 
 /* 次の切り替え */
@@ -1225,7 +1744,7 @@ onUnmounted(() => {
   }
 
   .info-card {
-    padding: 1rem;
+    padding: 0.625rem 0.875rem;
   }
 
   .info-value {
@@ -1259,6 +1778,14 @@ onUnmounted(() => {
 
   .background-playback-info .info-item {
     font-size: 0.75rem;
+  }
+
+  .vu-meter {
+    padding: 0.625rem 0.875rem;
+  }
+
+  .vu-meter-bar {
+    height: 9px;
   }
 }
 
@@ -1297,19 +1824,11 @@ onUnmounted(() => {
   }
 
   .playback-info {
-    gap: 0.75rem;
+    gap: 0.5rem;
   }
 
   .info-card {
-    padding: 0.75rem;
-  }
-
-  .info-label {
-    font-size: 0.75rem;
-  }
-
-  .info-value {
-    font-size: 0.875rem;
+    padding: 0.5rem 0.75rem;
   }
 
   .install-guide-section {
@@ -1349,6 +1868,26 @@ onUnmounted(() => {
 
   .background-playback-info .mdi {
     font-size: 0.875rem;
+  }
+
+  .vu-meter {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .vu-meter-bar {
+    height: 8px;
+  }
+
+  .vu-meter-scale {
+    font-size: 0.55rem;
+  }
+
+  .vu-meter-label {
+    font-size: 0.7rem;
+  }
+
+  .vu-meter-value {
+    font-size: 0.7rem;
   }
 }
 </style>
