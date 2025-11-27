@@ -10,7 +10,8 @@ Firebase HostingとFirestoreを使用したNuxt.jsプロジェクトです。
 - **Firebase Storage**: 音楽ファイルの保存
 - **Material Design Icons**: 美しいアイコンセット
 - **キーワード管理**: キーワードの登録・管理機能
-- **音楽プレイリスト管理**: 店舗BGMシステム（開発中）
+- **音楽プレイリスト管理**: 店舗BGMシステム
+- **値札作成システム**: バーコードスキャンによる値札作成・印刷（NEW!）
 
 ## 📋 前提条件
 
@@ -95,20 +96,38 @@ genki-mart/
 ├── pages/                 # ページコンポーネント
 │   ├── index.vue          # ホーム画面
 │   ├── keywords.vue       # キーワード管理
-│   └── music/             # 音楽管理
-│       ├── index.vue      # 音楽管理ホーム
-│       ├── tracks.vue     # 楽曲管理
-│       ├── playlists.vue  # プレイリスト管理（予定）
-│       ├── sets.vue       # セット管理（予定）
-│       └── player.vue     # プレイヤー（予定）
+│   ├── music/             # 音楽管理
+│   │   ├── index.vue      # 音楽管理ホーム
+│   │   ├── manage.vue     # 楽曲管理
+│   │   └── player.vue     # プレイヤー
+│   └── price-labels/      # 値札作成システム（NEW!）
+│       ├── index.vue      # 値札作成メイン
+│       ├── preview.vue    # 印刷プレビュー
+│       ├── manage.vue     # CSV管理
+│       └── login.vue      # ログイン
+├── components/            # Vueコンポーネント
+│   ├── PriceLabel/        # 値札関連コンポーネント（NEW!）
+│   │   ├── SearchBar.vue  # 検索バー
+│   │   ├── ProductCard.vue# 商品カード
+│   │   ├── Cart.vue       # カート
+│   │   └── EditModal.vue  # 編集モーダル
+│   ├── ConfirmDialog.vue  # 確認ダイアログ
+│   └── Toast.vue          # トースト通知
 ├── composables/           # Vueコンポーザブル
-│   └── useFirebase.ts     # Firebase初期化
+│   ├── useFirebase.ts     # Firebase初期化
+│   ├── useProduct.ts      # 商品データ管理（NEW!）
+│   ├── useCart.ts         # カート管理（NEW!）
+│   ├── useAuth.ts         # 認証管理（NEW!）
+│   ├── useConfirm.ts      # 確認ダイアログ
+│   └── useToast.ts        # トースト通知
 ├── firebase.json          # Firebase設定
 ├── firestore.rules        # Firestoreセキュリティルール
 ├── storage.rules          # Storageセキュリティルール
 ├── firestore.indexes.json # Firestoreインデックス
 ├── nuxt.config.ts         # Nuxt設定
-└── package.json           # 依存関係
+├── package.json           # 依存関係
+├── PRICE_LABEL_SPEC.md    # 値札作成システム仕様書（NEW!）
+└── README.md              # このファイル
 ```
 
 ## 🔧 開発
@@ -156,6 +175,43 @@ const docRef = await addDoc(collection($firebase.db, 'collection-name'), {
   ├── tracks/  # 通常の楽曲
   └── fixed/   # 固定曲（ゲンキマート用）
 ```
+
+## 🏷️ 値札作成システム
+
+### 機能
+- **バーコードスキャン**: USBスキャナーで商品を読み取り
+- **商品検索**: 商品名・カテゴリーで検索
+- **値札作成**: 選択した商品の値札を自動生成
+- **編集機能**: 商品情報を一時的に編集可能
+- **印刷機能**: A4用紙に2列レイアウトで印刷
+- **CSV管理**: 商品マスターデータの更新（認証必要）
+- **全店舗対応**: 共通の商品データを使用
+
+### 使い方
+1. ホーム画面から「値札作成」を選択
+2. バーコードをスキャン（または商品名で検索）
+3. カートに商品を追加
+4. 「印刷プレビュー」で確認
+5. 印刷実行
+
+### CSV管理（管理者のみ）
+1. 「CSV管理」ボタンからログイン
+2. CSVファイルをアップロード
+3. 全店舗に即座に反映
+
+### ⚠️ テスト用機能（本運用前に削除）
+現在、CSV管理画面に「全データ削除（テスト用）」ボタンが実装されています。
+- **目的**: テスト段階でのデータリセット
+- **実装場所**: `pages/price-labels/manage.vue`
+- **削除時期**: 本運用開始前に必ず削除してください
+- **削除対象**:
+  - テンプレート内の「全データ削除」ボタン（コメント含む）
+  - `handleDeleteAll`関数
+  - `.delete-all-button`スタイル
+  - このREADMEの注記
+
+### 詳細仕様
+詳しい仕様については `PRICE_LABEL_SPEC.md` を参照してください。
 
 ## 🔒 セキュリティ
 

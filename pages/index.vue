@@ -36,6 +36,24 @@
           <h3 class="menu-title">音楽管理</h3>
           <p class="menu-description">プレイリスト・楽曲の管理と再生</p>
         </NuxtLink>
+
+        <!-- 値札作成 -->
+        <NuxtLink to="/price-labels" class="menu-card">
+          <div class="menu-icon">
+            <span class="mdi mdi-tag-multiple"></span>
+          </div>
+          <h3 class="menu-title">値札作成</h3>
+          <p class="menu-description">値札の作成・印刷</p>
+        </NuxtLink>
+
+        <!-- バーコードテスト -->
+        <NuxtLink to="/price-labels/barcode-test" class="menu-card test-card">
+          <div class="menu-icon">
+            <span class="mdi mdi-barcode-scan"></span>
+          </div>
+          <h3 class="menu-title">バーコードテスト</h3>
+          <p class="menu-description">スキャナーのテスト用バーコード</p>
+        </NuxtLink>
       </div>
     </div>
   </div>
@@ -141,6 +159,15 @@
 .menu-card:hover {
   transform: translateY(-4px);
   box-shadow: 0 10px 25px 0 rgba(0, 0, 0, 0.1);
+}
+
+.test-card {
+  border: 2px dashed #f59e0b;
+  background-color: #fffbeb;
+}
+
+.test-card .menu-icon {
+  color: #f59e0b;
 }
 
 .menu-icon {

@@ -1,0 +1,50 @@
+> nuxt dev
+
+Nuxt 4.0.1 with Nitro 2.12.3                                       nuxi 2:45:27 PM
+                                                                        2:45:27 PM
+  ➜ Local:    http://localhost:3000/
+  ➜ Network:  use --host to expose
+
+  ➜ DevTools: press Shift + Option + D in the browser (v2.6.2)          2:45:28 PM
+
+Nuxt設定 - 環境変数確認: { FIREBASE_API_KEY: '設定済み',                2:45:28 PM
+  FIREBASE_AUTH_DOMAIN: '設定済み',
+  FIREBASE_PROJECT_ID: '設定済み' }
+✔ Vite client built in 16ms                                            2:45:28 PM
+✔ Vite server built in 15ms                                            2:45:28 PM
+✔ Nuxt Nitro server built in 262ms                               nitro 2:45:28 PM
+ℹ Vite client warmed up in 1ms                                         2:45:28 PM
+ℹ                                                                      2:45:32 PM
+PWA v1.1.0
+mode      generateSW
+precache  1 entries (0.00 KiB)
+files generated
+  .nuxt/dev-sw-dist/sw.js.map
+  .nuxt/dev-sw-dist/sw.js
+  .nuxt/dev-sw-dist/workbox-21a80088.js.map
+  .nuxt/dev-sw-dist/workbox-21a80088.js
+
+ WARN  warnings                                                         2:45:32 PM
+  One of the glob patterns doesn't match any files. Please remove or fix the followi
+  One of the glob patterns doesn't match any files. Please remove or fix the following: {
+  "globDirectory": "/Users/matcha/Documents/GitHub/genki-mart/.nuxt/dev-sw-dist",
+  "globPattern": "**/*.{js,css,html,png,jpg,jpeg,svg,ico,webmanifest}",
+  "globIgnores": [
+    "**/node_modules/**/*",
+    "sw.js",
+    "workbox-*.js"
+  ]
+}
+  One of the glob patterns doesn't match any files. Please remove or fix the followi
+  One of the glob patterns doesn't match any files. Please remove or fix the following: {
+  "globDirectory": "/Users/matcha/Documents/GitHub/genki-mart/.nuxt/dev-sw-dist",
+  "globPattern": "_nuxt/builds/**/*.json",
+  "globIgnores": [
+    "**/node_modules/**/*",
+    "sw.js",
+    "workbox-*.js"
+  ]
+}
+
+ℹ Vite client warmed up in 1ms                                         2:45:28 PM
+~/Documents/GitHub/genki-mart ❯ > dev                                      14:51:14[A[B
