@@ -11,7 +11,8 @@ Firebase HostingとFirestoreを使用したNuxt.jsプロジェクトです。
 - **Material Design Icons**: 美しいアイコンセット
 - **キーワード管理**: キーワードの登録・管理機能
 - **音楽プレイリスト管理**: 店舗BGMシステム
-- **値札作成システム**: バーコードスキャンによる値札作成・印刷（NEW!）
+- **値札作成システム**: バーコードスキャンによる値札作成・印刷
+- **役割ベースアクセス制御（RBAC）**: ユーザー役割による画面アクセス制御（NEW!）
 
 ## 📋 前提条件
 
@@ -100,11 +101,15 @@ genki-mart/
 │   │   ├── index.vue      # 音楽管理ホーム
 │   │   ├── manage.vue     # 楽曲管理
 │   │   └── player.vue     # プレイヤー
-│   └── price-labels/      # 値札作成システム（NEW!）
-│       ├── index.vue      # 値札作成メイン
-│       ├── preview.vue    # 印刷プレビュー
-│       ├── manage.vue     # CSV管理
-│       └── login.vue      # ログイン
+│   ├── price-labels/      # 値札作成システム
+│   │   ├── index.vue      # 値札作成メイン
+│   │   ├── preview.vue    # 印刷プレビュー
+│   │   ├── manage.vue     # CSV管理
+│   │   └── login.vue      # ログイン
+│   └── admin/             # 管理画面（NEW!）
+│       ├── users.vue      # ユーザー管理
+│       ├── permissions.vue# 画面権限設定
+│       └── stores.vue     # 店舗マスター
 ├── components/            # Vueコンポーネント
 │   ├── PriceLabel/        # 値札関連コンポーネント（NEW!）
 │   │   ├── SearchBar.vue  # 検索バー
@@ -115,18 +120,28 @@ genki-mart/
 │   └── Toast.vue          # トースト通知
 ├── composables/           # Vueコンポーザブル
 │   ├── useFirebase.ts     # Firebase初期化
-│   ├── useProduct.ts      # 商品データ管理（NEW!）
-│   ├── useCart.ts         # カート管理（NEW!）
-│   ├── useAuth.ts         # 認証管理（NEW!）
+│   ├── useFirestore.ts    # Firestoreコレクション名管理（NEW!）
+│   ├── useProduct.ts      # 商品データ管理
+│   ├── useCart.ts         # カート管理
+│   ├── useAuth.ts         # 認証・役割管理（NEW!）
+│   ├── usePermission.ts   # 画面権限管理（NEW!）
 │   ├── useConfirm.ts      # 確認ダイアログ
 │   └── useToast.ts        # トースト通知
+├── types/                 # TypeScript型定義（NEW!）
+│   └── auth.ts            # 認証・権限関連の型
+├── middleware/            # Nuxt Middleware（NEW!）
+│   ├── auth.ts            # 認証チェック
+│   └── permission.ts      # 権限チェック
+├── scripts/               # セットアップスクリプト（NEW!）
+│   └── setup-initial-data.ts # 初期データ投入
 ├── firebase.json          # Firebase設定
 ├── firestore.rules        # Firestoreセキュリティルール
 ├── storage.rules          # Storageセキュリティルール
 ├── firestore.indexes.json # Firestoreインデックス
 ├── nuxt.config.ts         # Nuxt設定
 ├── package.json           # 依存関係
-├── PRICE_LABEL_SPEC.md    # 値札作成システム仕様書（NEW!）
+├── PRICE_LABEL_SPEC.md    # 値札作成システム仕様書
+├── RBAC_SETUP.md          # 権限管理システムセットアップ（NEW!）
 └── README.md              # このファイル
 ```
 
@@ -141,6 +156,8 @@ genki-mart/
 - `npm run deploy:hosting` - Hostingのみデプロイ
 - `npm run deploy:firestore` - Firestoreルールのみデプロイ
 - `npm run deploy:storage` - Storageルールのみデプロイ
+- `npm run setup:initial-data` - 初期データ投入（開発環境）
+- `npm run setup:initial-data:prod` - 初期データ投入（本番環境）
 
 ### Firestoreの使用例
 
@@ -212,6 +229,36 @@ const docRef = await addDoc(collection($firebase.db, 'collection-name'), {
 
 ### 詳細仕様
 詳しい仕様については `PRICE_LABEL_SPEC.md` を参照してください。
+
+## 🔐 役割ベースアクセス制御（RBAC）システム
+
+### 役割の種類
+- **システム管理者（sysadmin）**: すべての機能にアクセス可能
+- **スーパーユーザ（su）**: ユーザー管理と画面権限設定が可能
+- **店長（manager）**: 店舗運営に関する業務を実行可能
+- **スタッフ（staff）**: 店舗内の一般業務を実行可能
+
+### 管理画面
+- **ユーザー管理**: `/admin/users` - ユーザーの追加・編集・削除
+- **画面権限設定**: `/admin/permissions` - 画面ごとの役割別権限設定
+- **店舗マスター**: `/admin/stores` - 店舗情報の管理
+
+### セットアップ
+詳しいセットアップ手順は `RBAC_SETUP.md` を参照してください。
+
+```bash
+# 初期データの投入（開発環境）
+npm run setup:initial-data
+
+# 初期データの投入（本番環境）
+npm run setup:initial-data:prod
+```
+
+### 環境の切り替え
+- **開発環境**: `.env.local` に `NUXT_PUBLIC_FIRESTORE_SUFFIX=_stg` を設定
+- **本番環境**: `.env` では設定なし（空）
+
+これにより、開発環境と本番環境でFirestoreのコレクションを分離できます。
 
 ## 🔒 セキュリティ
 

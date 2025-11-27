@@ -80,7 +80,8 @@ export const useProduct = () => {
       const { $firebase } = useNuxtApp()
       const { collection, getDocs } = await import('firebase/firestore')
       
-      const querySnapshot = await getDocs(collection($firebase.db, 'products'))
+      const collectionName = useFirestoreCollection('products')
+      const querySnapshot = await getDocs(collection($firebase.db, collectionName))
       const loadedProducts: Product[] = []
       
       querySnapshot.forEach((doc) => {

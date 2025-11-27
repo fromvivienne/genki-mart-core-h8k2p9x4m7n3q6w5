@@ -343,9 +343,11 @@ const handleUpload = async () => {
     
     const batch = writeBatch($firebase.db)
     
+    const collectionName = useFirestoreCollection('products')
+    
     // 既存データを削除してから追加
     parsedProducts.forEach((product, index) => {
-      const docRef = doc($firebase.db!, 'products', product.barcode)
+      const docRef = doc($firebase.db!, collectionName, product.barcode)
       batch.set(docRef, product)
       
       // プログレス更新
@@ -404,7 +406,8 @@ const handleDeleteAll = async () => {
     }
     
     // すべての商品を取得
-    const productsRef = collection($firebase.db, 'products')
+    const collectionName = useFirestoreCollection('products')
+    const productsRef = collection($firebase.db, collectionName)
     const snapshot = await getDocs(productsRef)
     
     if (snapshot.empty) {

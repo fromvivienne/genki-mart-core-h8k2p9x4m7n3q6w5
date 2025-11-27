@@ -1,3 +1,7 @@
+/**
+ * 認証Middleware
+ * ページへのアクセス時に認証状態と権限をチェック
+ */
 export default defineNuxtRouteMiddleware(async (to, from) => {
   // クライアントサイドのみで動作
   if (process.server) return

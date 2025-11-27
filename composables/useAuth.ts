@@ -1,9 +1,33 @@
 import { ref } from 'vue'
+import type { User, UserRole } from '~/types/auth'
 
 export const useAuth = () => {
-  const user = ref<any>(null)
+  const user = ref<any>(null)  // Firebase Auth User
+  const userProfile = ref<User | null>(null)  // Firestoreのユーザー情報
   const loading = ref(false)
   const error = ref<string | null>(null)
+
+  // Firestoreからユーザー情報を取得
+  const loadUserProfile = async (uid: string) => {
+    try {
+      const { $firebase } = useNuxtApp()
+      const { doc, getDoc } = await import('firebase/firestore')
+      
+      const collectionName = useFirestoreCollection('users')
+      const userDoc = await getDoc(doc($firebase.db, collectionName, uid))
+      
+      if (userDoc.exists()) {
+        userProfile.value = userDoc.data() as User
+      } else {
+        // ユーザー情報が存在しない場合（初回ログイン時など）
+        userProfile.value = null
+        console.warn('User profile not found in Firestore:', uid)
+      }
+    } catch (e) {
+      console.error('Failed to load user profile:', e)
+      userProfile.value = null
+    }
+  }
 
   // ログイン状態を確認
   const checkAuth = async () => {
@@ -11,8 +35,16 @@ export const useAuth = () => {
     const { onAuthStateChanged } = await import('firebase/auth')
 
     return new Promise((resolve) => {
-      onAuthStateChanged($firebase.auth, (firebaseUser) => {
+      onAuthStateChanged($firebase.auth, async (firebaseUser) => {
         user.value = firebaseUser
+        
+        // ユーザー情報を取得
+        if (firebaseUser) {
+          await loadUserProfile(firebaseUser.uid)
+        } else {
+          userProfile.value = null
+        }
+        
         resolve(firebaseUser)
       })
     })
@@ -33,6 +65,10 @@ export const useAuth = () => {
         password
       )
       user.value = userCredential.user
+      
+      // ユーザー情報を取得
+      await loadUserProfile(userCredential.user.uid)
+      
       return true
     } catch (e: any) {
       console.error('Sign in error:', e)
@@ -63,6 +99,7 @@ export const useAuth = () => {
       
       await firebaseSignOut($firebase.auth)
       user.value = null
+      userProfile.value = null
       return true
     } catch (e: any) {
       console.error('Sign out error:', e)
@@ -74,14 +111,51 @@ export const useAuth = () => {
   // 認証済みかどうか
   const isAuthenticated = computed(() => !!user.value)
 
+  // ユーザーの役割を取得
+  const userRole = computed<UserRole | null>(() => userProfile.value?.role || null)
+
+  // 役割チェック関数
+  const hasRole = (role: UserRole): boolean => {
+    return userProfile.value?.role === role
+  }
+
+  const hasAnyRole = (roles: UserRole[]): boolean => {
+    return roles.some(role => hasRole(role))
+  }
+
+  // システム管理者かどうか
+  const isSysAdmin = computed(() => hasRole('sysadmin'))
+
+  // スーパーユーザかどうか
+  const isSuperUser = computed(() => hasRole('su'))
+
+  // 店長かどうか
+  const isManager = computed(() => hasRole('manager'))
+
+  // スタッフかどうか
+  const isStaff = computed(() => hasRole('staff'))
+
+  // 管理者権限を持つか（sysadmin または su）
+  const isAdmin = computed(() => hasAnyRole(['sysadmin', 'su']))
+
   return {
     user,
+    userProfile,
     loading,
     error,
     isAuthenticated,
+    userRole,
+    isSysAdmin,
+    isSuperUser,
+    isManager,
+    isStaff,
+    isAdmin,
+    hasRole,
+    hasAnyRole,
     checkAuth,
     signIn,
-    signOut
+    signOut,
+    loadUserProfile
   }
 }
 

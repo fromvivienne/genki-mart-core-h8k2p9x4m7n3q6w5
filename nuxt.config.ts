@@ -63,6 +63,8 @@ export default defineNuxtConfig({
       firebaseStorageBucket: process.env.FIREBASE_STORAGE_BUCKET,
       firebaseMessagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
       firebaseAppId: process.env.FIREBASE_APP_ID,
+      // Firestoreコレクション名のサフィックス（STG環境用）
+      firestoreSuffix: process.env.NUXT_PUBLIC_FIRESTORE_SUFFIX || '',
       // デプロイ日時（ビルド時に自動設定）
       deployDate: process.env.DEPLOY_DATE || new Date().toLocaleString('ja-JP', { 
         timeZone: 'Asia/Tokyo',
