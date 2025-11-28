@@ -14,6 +14,7 @@ export const useAuth = () => {
       const { doc, getDoc } = await import('firebase/firestore')
       
       const collectionName = useFirestoreCollection('users')
+      console.log('🔍 [DEBUG] Loading user from collection:', collectionName, 'UID:', uid)
       const userDoc = await getDoc(doc($firebase.db, collectionName, uid))
       
       if (userDoc.exists()) {

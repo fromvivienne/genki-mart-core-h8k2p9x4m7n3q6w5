@@ -6,21 +6,14 @@
  * 
  * 環境変数:
  * - SETUP_ENV: 'production' または 'staging'（デフォルト: staging）
+ * 
+ * 注意: このスクリプトはFirebase Admin SDKを使用します。
+ * Firebase Consoleから初期データを手動で追加することも可能です。
  */
 
-import { initializeApp } from 'firebase/app'
-import { getFirestore, collection, doc, setDoc } from 'firebase/firestore'
+import { initializeApp, cert } from 'firebase-admin/app'
+import { getFirestore } from 'firebase-admin/firestore'
 import type { Screen, ScreenPermission } from '../types/auth'
-
-// 環境変数から設定を読み込み
-const config = {
-  apiKey: process.env.FIREBASE_API_KEY,
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.FIREBASE_PROJECT_ID,
-  storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.FIREBASE_APP_ID
-}
 
 // 環境（staging または production）
 const setupEnv = process.env.SETUP_ENV || 'staging'
@@ -29,9 +22,12 @@ const suffix = setupEnv === 'staging' ? '_stg' : ''
 console.log(`Setup environment: ${setupEnv}`)
 console.log(`Collection suffix: ${suffix || '(none)'}`)
 
-// Firebaseを初期化
-const app = initializeApp(config)
-const db = getFirestore(app)
+// Firebase Admin を初期化（プロジェクトIDのみで初期化）
+const projectId = process.env.FIREBASE_PROJECT_ID || 'genki-mart'
+initializeApp({
+  projectId: projectId
+})
+const db = getFirestore()
 
 // 画面マスターの初期データ
 const screens: Screen[] = [
@@ -180,34 +176,47 @@ const stores = [
     id: 'genki-akasaka',
     name: '元気 赤坂店',
     code: 'AKASAKA',
-    address: '東京都港区赤坂',
-    phone: '03-XXXX-XXXX',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }
 ]
+
+// undefinedフィールドを削除するヘルパー関数
+function removeUndefined(obj: any): any {
+  const cleaned: any = {}
+  for (const key in obj) {
+    if (obj[key] !== undefined) {
+      cleaned[key] = obj[key]
+    }
+  }
+  return cleaned
+}
 
 // データを投入
 async function setupData() {
   try {
     console.log('\n=== 画面マスターの投入 ===')
     for (const screen of screens) {
-      const docRef = doc(db, `screens${suffix}`, screen.id)
-      await setDoc(docRef, screen)
-      console.log(`✓ ${screen.name} (${screen.id})`)
+      try {
+        const cleanData = removeUndefined(screen)
+        await db.collection(`screens${suffix}`).doc(screen.id).set(cleanData)
+        console.log(`✓ ${screen.name} (${screen.id})`)
+      } catch (e: any) {
+        console.error(`❌ ${screen.name} (${screen.id}) の投入に失敗:`, e.message)
+      }
     }
 
     console.log('\n=== 画面権限の投入 ===')
     for (const permission of screenPermissions) {
-      const docRef = doc(db, `screenPermissions${suffix}`, permission.screenId)
-      await setDoc(docRef, permission)
+      const cleanData = removeUndefined(permission)
+      await db.collection(`screenPermissions${suffix}`).doc(permission.screenId).set(cleanData)
       console.log(`✓ ${permission.screenId} - 公開: ${permission.isPublic ? 'はい' : 'いいえ'}`)
     }
 
     console.log('\n=== 店舗マスターの投入 ===')
     for (const store of stores) {
-      const docRef = doc(db, `stores${suffix}`, store.id)
-      await setDoc(docRef, store)
+      const cleanData = removeUndefined(store)
+      await db.collection(`stores${suffix}`).doc(store.id).set(cleanData)
       console.log(`✓ ${store.name} (${store.code})`)
     }
 

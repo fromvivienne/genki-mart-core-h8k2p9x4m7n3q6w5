@@ -5,12 +5,10 @@
         <span class="mdi mdi-store"></span>
         店舗マスター管理
       </h1>
-      <p class="page-description">
-        店舗情報を管理します（スーパーユーザまたはシステム管理者のみ）
-      </p>
     </div>
 
-    <div class="page-actions">
+    <div class="main-content">
+      <div class="page-actions">
       <button class="btn btn-primary" @click="showCreateModal = true">
         <span class="mdi mdi-plus"></span>
         新規店舗登録
@@ -32,7 +30,7 @@
     </div>
 
     <div v-else class="stores-grid">
-      <div v-for="store in stores" :key="store.id" class="store-card">
+      <div v-for="store in sortedStores" :key="store.id" class="store-card">
         <div class="store-header">
           <h3 class="store-name">{{ store.name }}</h3>
           <div class="store-actions">
@@ -57,6 +55,10 @@
             <span class="info-label">電話番号:</span>
             <span class="info-value">{{ store.phone }}</span>
           </div>
+          <div v-if="store.openTime || store.closeTime" class="info-row">
+            <span class="info-label">営業時間:</span>
+            <span class="info-value">{{ store.openTime || '-' }} 〜 {{ store.closeTime || '-' }}</span>
+          </div>
           <div class="info-row">
             <span class="info-label">登録日:</span>
             <span class="info-value">{{ formatDate(store.createdAt) }}</span>
@@ -72,7 +74,7 @@
 
     <!-- 作成・編集モーダル -->
     <div v-if="showCreateModal || showEditModal" class="modal-overlay" @click.self="closeModal">
-      <div class="modal-content">
+      <div class="modal-content" @click.stop>
         <div class="modal-header">
           <h2>{{ showEditModal ? '店舗情報編集' : '新規店舗登録' }}</h2>
           <button class="btn-close" @click="closeModal">
@@ -87,7 +89,6 @@
               v-model="formData.name"
               type="text"
               class="form-input"
-              placeholder="元気 赤坂店"
             />
           </div>
 
@@ -97,10 +98,8 @@
               v-model="formData.code"
               type="text"
               class="form-input"
-              placeholder="AKASAKA"
-              :disabled="showEditModal"
             />
-            <p class="form-hint">英数字で入力してください（編集不可）</p>
+            <p class="form-hint">英数字で入力してください</p>
           </div>
 
           <div class="form-group">
@@ -109,7 +108,6 @@
               v-model="formData.address"
               type="text"
               class="form-input"
-              placeholder="東京都港区赤坂1-2-3"
             />
           </div>
 
@@ -119,7 +117,24 @@
               v-model="formData.phone"
               type="tel"
               class="form-input"
-              placeholder="03-1234-5678"
+            />
+          </div>
+
+          <div class="form-group">
+            <label>開店時間</label>
+            <input 
+              v-model="formData.openTime"
+              type="text"
+              class="form-input"
+            />
+          </div>
+
+          <div class="form-group">
+            <label>閉店時間</label>
+            <input 
+              v-model="formData.closeTime"
+              type="text"
+              class="form-input"
             />
           </div>
 
@@ -144,6 +159,7 @@
         </div>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
@@ -154,20 +170,27 @@ definePageMeta({
   middleware: ['auth']
 })
 
-const { isAdmin } = useAuth()
+const { userProfile, isAdmin } = useAuth()
 const toast = useToast()
 const router = useRouter()
 const confirm = useConfirm()
 
-// 管理者権限チェック
-if (!isAdmin.value) {
-  toast.error('この画面にアクセスする権限がありません')
-  router.push('/')
-}
+// 管理者権限チェック（userProfileが読み込まれるまで待つ）
+watchEffect(() => {
+  if (userProfile.value !== null && !isAdmin.value) {
+    toast.error('この画面にアクセスする権限がありません')
+    router.push('/')
+  }
+})
 
 const stores = ref<Store[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+
+// 店舗コード（A-Z順）でソート
+const sortedStores = computed(() => {
+  return [...stores.value].sort((a, b) => a.code.localeCompare(b.code))
+})
 
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
@@ -179,7 +202,9 @@ const formData = ref({
   name: '',
   code: '',
   address: '',
-  phone: ''
+  phone: '',
+  openTime: '',
+  closeTime: ''
 })
 
 // 店舗一覧を取得
@@ -220,14 +245,18 @@ const formatDate = (dateStr: string): string => {
 
 // 店舗編集
 const editStore = (store: Store) => {
+  console.log('🔍 [DEBUG stores] editStore called:', store)
   formData.value = {
     id: store.id,
     name: store.name,
     code: store.code,
     address: store.address || '',
-    phone: store.phone || ''
+    phone: store.phone || '',
+    openTime: (store as any).openTime || '',
+    closeTime: (store as any).closeTime || ''
   }
   showEditModal.value = true
+  console.log('🔍 [DEBUG stores] showEditModal set to true')
 }
 
 // 店舗削除確認
@@ -260,6 +289,8 @@ const deleteStore = async (store: Store) => {
 
 // モーダルを閉じる
 const closeModal = () => {
+  console.log('🔍 [DEBUG stores] closeModal called')
+  console.trace('closeModal stack trace')
   showCreateModal.value = false
   showEditModal.value = false
   modalError.value = null
@@ -268,7 +299,9 @@ const closeModal = () => {
     name: '',
     code: '',
     address: '',
-    phone: ''
+    phone: '',
+    openTime: '',
+    closeTime: ''
   }
 }
 
@@ -291,12 +324,14 @@ const saveStore = async () => {
     const collectionName = useFirestoreCollection('stores')
     const storeId = showEditModal.value ? formData.value.id : formData.value.code.toLowerCase()
     
-    const storeData: Store = {
+    const storeData: any = {
       id: storeId,
       name: formData.value.name,
       code: formData.value.code,
       address: formData.value.address || undefined,
       phone: formData.value.phone || undefined,
+      openTime: formData.value.openTime || undefined,
+      closeTime: formData.value.closeTime || undefined,
       createdAt: showEditModal.value ? stores.value.find(s => s.id === storeId)?.createdAt || new Date().toISOString() : new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
@@ -322,26 +357,41 @@ onMounted(async () => {
 
 <style scoped>
 .admin-stores-page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f9fafb;
 }
 
 .page-header {
-  margin-bottom: 2rem;
+  flex-shrink: 0;
+  background-color: white;
+  padding: 1.5rem;
+  border-bottom: 1px solid #e5e7eb;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
 .page-title {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  font-size: 2rem;
+  font-size: 1.5rem;
   font-weight: bold;
   margin-bottom: 0.5rem;
 }
 
 .page-description {
+  text-align: center;
   color: #6b7280;
+}
+
+.main-content {
+  flex: 1;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2rem;
 }
 
 .page-actions {

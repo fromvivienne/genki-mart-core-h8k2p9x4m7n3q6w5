@@ -1,4 +1,9 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { loadEnv } from 'vite'
+
+// 環境変数を明示的に読み込む
+const env = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '')
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
@@ -57,14 +62,14 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // クライアントでも公開する変数
     public: {
-      firebaseApiKey: process.env.FIREBASE_API_KEY,
-      firebaseAuthDomain: process.env.FIREBASE_AUTH_DOMAIN,
-      firebaseProjectId: process.env.FIREBASE_PROJECT_ID,
-      firebaseStorageBucket: process.env.FIREBASE_STORAGE_BUCKET,
-      firebaseMessagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-      firebaseAppId: process.env.FIREBASE_APP_ID,
+      firebaseApiKey: env.FIREBASE_API_KEY || process.env.FIREBASE_API_KEY,
+      firebaseAuthDomain: env.FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN,
+      firebaseProjectId: env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID,
+      firebaseStorageBucket: env.FIREBASE_STORAGE_BUCKET || process.env.FIREBASE_STORAGE_BUCKET,
+      firebaseMessagingSenderId: env.FIREBASE_MESSAGING_SENDER_ID || process.env.FIREBASE_MESSAGING_SENDER_ID,
+      firebaseAppId: env.FIREBASE_APP_ID || process.env.FIREBASE_APP_ID,
       // Firestoreコレクション名のサフィックス（STG環境用）
-      firestoreSuffix: process.env.NUXT_PUBLIC_FIRESTORE_SUFFIX || '',
+      firestoreSuffix: env.NUXT_PUBLIC_FIRESTORE_SUFFIX || process.env.NUXT_PUBLIC_FIRESTORE_SUFFIX || '',
       // デプロイ日時（ビルド時に自動設定）
       deployDate: process.env.DEPLOY_DATE || new Date().toLocaleString('ja-JP', { 
         timeZone: 'Asia/Tokyo',
@@ -154,7 +159,7 @@ export default defineNuxtConfig({
       periodicSyncForUpdates: 3600
     },
     devOptions: {
-      enabled: true,
+      enabled: false,
       type: 'module'
     }
   }

@@ -5,12 +5,10 @@
         <span class="mdi mdi-shield-lock"></span>
         画面権限マトリクス設定
       </h1>
-      <p class="page-description">
-        各画面の役割別アクセス権限を設定します（スーパーユーザまたはシステム管理者のみ）
-      </p>
     </div>
 
-    <div class="page-actions">
+    <div class="main-content">
+      <div class="page-actions">
       <button class="btn btn-secondary" @click="loadData">
         <span class="mdi mdi-refresh"></span>
         更新
@@ -117,6 +115,7 @@
         未保存の変更があります。「すべて保存」ボタンで保存してください。
       </div>
     </div>
+    </div>
   </div>
 </template>
 
@@ -132,11 +131,13 @@ const { userProfile: currentUser, isAdmin } = useAuth()
 const toast = useToast()
 const router = useRouter()
 
-// 管理者権限チェック
-if (!isAdmin.value) {
-  toast.error('この画面にアクセスする権限がありません')
-  router.push('/')
-}
+// 管理者権限チェック（userProfileが読み込まれるまで待つ）
+watchEffect(() => {
+  if (currentUser.value !== null && !isAdmin.value) {
+    toast.error('この画面にアクセスする権限がありません')
+    router.push('/')
+  }
+})
 
 const roles: UserRole[] = ['sysadmin', 'su', 'manager', 'staff']
 
@@ -292,26 +293,41 @@ onBeforeRouteLeave((to, from, next) => {
 
 <style scoped>
 .admin-permissions-page {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 2rem;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f9fafb;
 }
 
 .page-header {
-  margin-bottom: 2rem;
+  flex-shrink: 0;
+  background-color: white;
+  padding: 1.5rem;
+  border-bottom: 1px solid #e5e7eb;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
 .page-title {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  font-size: 2rem;
+  font-size: 1.5rem;
   font-weight: bold;
   margin-bottom: 0.5rem;
 }
 
 .page-description {
+  text-align: center;
   color: #6b7280;
+}
+
+.main-content {
+  flex: 1;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2rem;
 }
 
 .page-actions {

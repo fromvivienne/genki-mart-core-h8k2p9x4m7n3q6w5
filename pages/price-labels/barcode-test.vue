@@ -3,17 +3,34 @@
     <div class="header">
       <h1>バーコードテスト</h1>
       <p>このページのバーコードを印刷して、スキャナーでテストできます</p>
-      <button class="print-button" @click="handlePrint">
-        <span class="mdi mdi-printer"></span>
-        印刷する
-      </button>
+      <div class="button-group">
+        <button class="refresh-button" @click="handleRefresh" :disabled="loading">
+          <span class="mdi" :class="loading ? 'mdi-loading mdi-spin' : 'mdi-refresh'"></span>
+          データを再取得
+        </button>
+        <button class="print-button" @click="handlePrint" :disabled="testBarcodes.length === 0">
+          <span class="mdi mdi-printer"></span>
+          印刷する
+        </button>
+      </div>
     </div>
 
-    <div class="barcode-grid">
+    <div v-if="loading" class="loading-message">
+      <span class="mdi mdi-loading mdi-spin"></span>
+      <p>商品データを読み込み中...</p>
+    </div>
+
+    <div v-else-if="testBarcodes.length === 0" class="empty-message">
+      <span class="mdi mdi-alert-circle"></span>
+      <p>商品データが見つかりません</p>
+    </div>
+
+    <div v-else class="barcode-grid">
       <div v-for="item in testBarcodes" :key="item.barcode" class="barcode-card">
         <div class="product-info">
           <h3>{{ item.name }}</h3>
-          <p class="price">${{ item.price }}</p>
+          <p class="brand" v-if="item.name2">{{ item.name2 }}</p>
+          <p class="price">${{ item.price.toFixed(2) }}</p>
         </div>
         <svg :ref="el => setBarcodeRef(el, item.barcode)" class="barcode-image"></svg>
         <p class="barcode-number">{{ item.barcode }}</p>
@@ -30,6 +47,10 @@
         <li>USBスキャナーでバーコードを読み取る</li>
         <li>商品が自動的にカートに追加されることを確認</li>
       </ol>
+      <div class="note">
+        <span class="mdi mdi-information"></span>
+        <p>このページには、DBに登録されている実際の商品のバーコードが表示されます（最大6件）</p>
+      </div>
     </div>
   </div>
 </template>
@@ -38,39 +59,16 @@
 import { onMounted, ref } from 'vue'
 import JsBarcode from 'jsbarcode'
 
-// テスト用バーコードリスト
-const testBarcodes = ref([
-  {
-    barcode: '4532463111307',
-    name: 'KOCHI ICE YUZU DRINK 200ML',
-    price: '2.99'
-  },
-  {
-    barcode: '4901111874220',
-    name: 'AGF BLENDY BOTTLE 80G',
-    price: '5.49'
-  },
-  {
-    barcode: '4904621090418',
-    name: 'DAISHO OOMUGI WAKABA IRI AOJIRU 84G',
-    price: '12.99'
-  },
-  {
-    barcode: '4902102078429',
-    name: 'KAO MERIT RINSE IN SHAMPOO 480ML',
-    price: '8.99'
-  },
-  {
-    barcode: '4901301289575',
-    name: 'LION KIREI KIREI HAND SOAP 250ML',
-    price: '4.99'
-  },
-  {
-    barcode: '4901301236661',
-    name: 'LION TOP NANOX DEODORANT 400G',
-    price: '7.99'
-  }
-])
+// Composables
+const { products, loadProducts } = useProduct()
+
+const loading = ref(false)
+const testBarcodes = ref<Array<{
+  barcode: string
+  name: string
+  name2: string
+  price: number
+}>>([])
 
 const barcodeRefs = ref<{ [key: string]: any }>({})
 
@@ -80,21 +78,69 @@ const setBarcodeRef = (el: any, barcode: string) => {
   }
 }
 
+// DBから商品データを取得してテスト用バーコードを生成
+const loadTestBarcodes = async () => {
+  loading.value = true
+  try {
+    await loadProducts()
+    
+    // 有効な商品（価格0ドル以上）から最大6件を取得
+    const enabledProducts = products.value
+      .filter(p => p.enabled && p.barcode && p.salesPrice > 0)
+      .slice(0, 6)
+    
+    testBarcodes.value = enabledProducts.map(p => ({
+      barcode: p.barcode,
+      name: p.name,
+      name2: p.name2 || '',
+      price: p.salesPrice
+    }))
+
+    console.log(`✅ ${testBarcodes.value.length}件の商品をロードしました`)
+    
+    // バーコードを生成
+    setTimeout(() => {
+      generateBarcodes()
+    }, 100)
+  } catch (error) {
+    console.error('商品データの読み込みエラー:', error)
+  } finally {
+    loading.value = false
+  }
+}
+
 // バーコード生成
 const generateBarcodes = () => {
   testBarcodes.value.forEach(item => {
     const svgElement = barcodeRefs.value[item.barcode]
     if (svgElement) {
       try {
+        // バーコードの長さに応じてフォーマットを自動判定
+        const format = item.barcode.length === 13 ? 'EAN13' : 
+                      item.barcode.length === 8 ? 'EAN8' : 
+                      'CODE128'
+        
         JsBarcode(svgElement, item.barcode, {
-          format: 'EAN13',
+          format: format,
           width: 2,
           height: 60,
           displayValue: false,
           margin: 10
         })
       } catch (error) {
-        console.error('バーコード生成エラー:', error)
+        console.error(`バーコード生成エラー (${item.barcode}):`, error)
+        // CODE128で再試行
+        try {
+          JsBarcode(svgElement, item.barcode, {
+            format: 'CODE128',
+            width: 2,
+            height: 60,
+            displayValue: false,
+            margin: 10
+          })
+        } catch (e) {
+          console.error('バーコード生成に完全に失敗:', e)
+        }
       }
     }
   })
@@ -104,11 +150,12 @@ const handlePrint = () => {
   window.print()
 }
 
+const handleRefresh = async () => {
+  await loadTestBarcodes()
+}
+
 onMounted(() => {
-  // 少し遅延させてからバーコードを生成
-  setTimeout(() => {
-    generateBarcodes()
-  }, 100)
+  loadTestBarcodes()
 })
 </script>
 
@@ -136,8 +183,15 @@ onMounted(() => {
   margin-bottom: 1.5rem;
 }
 
-.print-button {
-  background-color: #10b981;
+.button-group {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  align-items: center;
+}
+
+.print-button,
+.refresh-button {
   color: white;
   border: none;
   padding: 0.75rem 2rem;
@@ -147,11 +201,52 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  transition: background-color 0.2s;
+  transition: all 0.2s;
 }
 
-.print-button:hover {
+.print-button {
+  background-color: #10b981;
+}
+
+.print-button:hover:not(:disabled) {
   background-color: #059669;
+}
+
+.print-button:disabled {
+  background-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.refresh-button {
+  background-color: #3b82f6;
+}
+
+.refresh-button:hover:not(:disabled) {
+  background-color: #2563eb;
+}
+
+.refresh-button:disabled {
+  background-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.loading-message,
+.empty-message {
+  text-align: center;
+  padding: 3rem;
+  color: #64748b;
+}
+
+.loading-message .mdi,
+.empty-message .mdi {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+  display: block;
+}
+
+.loading-message p,
+.empty-message p {
+  font-size: 1.125rem;
 }
 
 .barcode-grid {
@@ -178,6 +273,12 @@ onMounted(() => {
   color: #1e293b;
   margin-bottom: 0.5rem;
   min-height: 2.5rem;
+}
+
+.brand {
+  font-size: 0.875rem;
+  color: #64748b;
+  margin: 0.25rem 0;
 }
 
 .price {
@@ -217,12 +318,36 @@ onMounted(() => {
 
 .instructions ol {
   padding-left: 1.5rem;
+  margin-bottom: 1.5rem;
 }
 
 .instructions li {
   color: #475569;
   line-height: 2;
   font-size: 1rem;
+}
+
+.note {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  background-color: #dbeafe;
+  border: 1px solid #93c5fd;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.note .mdi {
+  font-size: 1.5rem;
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+.note p {
+  margin: 0;
+  color: #1e40af;
+  font-size: 0.95rem;
 }
 
 /* 印刷用スタイル */
@@ -255,7 +380,16 @@ onMounted(() => {
     .barcode-grid {
       grid-template-columns: 1fr;
     }
+    
+    .button-group {
+      flex-direction: column;
+      width: 100%;
+    }
+    
+    .print-button,
+    .refresh-button {
+      width: 100%;
+    }
   }
 }
 </style>
-

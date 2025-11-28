@@ -5,12 +5,10 @@
         <span class="mdi mdi-account-group"></span>
         ユーザー管理
       </h1>
-      <p class="page-description">
-        店長・スタッフのユーザーを管理します（スーパーユーザまたはシステム管理者のみ）
-      </p>
     </div>
 
-    <div class="page-actions">
+    <div class="main-content">
+      <div class="page-actions">
       <button class="btn btn-primary" @click="showCreateModal = true">
         <span class="mdi mdi-plus"></span>
         新規ユーザー作成
@@ -19,6 +17,34 @@
         <span class="mdi mdi-refresh"></span>
         更新
       </button>
+    </div>
+
+    <!-- フィルター -->
+    <div class="filters">
+      <div class="filter-group">
+        <label>役割でフィルター</label>
+        <select v-model="filterRole" class="filter-select">
+          <option value="">すべて</option>
+          <option value="su">{{ ROLE_LABELS.su }}</option>
+          <option value="manager">{{ ROLE_LABELS.manager }}</option>
+          <option value="staff">{{ ROLE_LABELS.staff }}</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>店舗でフィルター</label>
+        <select v-model="filterStoreId" class="filter-select">
+          <option value="">すべて</option>
+          <option v-for="store in stores" :key="store.id" :value="store.id">
+            {{ store.name }}
+          </option>
+        </select>
+      </div>
+
+      <div class="filter-info">
+        <span class="mdi mdi-account-multiple"></span>
+        {{ filteredUsers.length }} 件表示
+      </div>
     </div>
 
     <div v-if="loading" class="loading">
@@ -79,7 +105,7 @@
 
     <!-- 作成・編集モーダル -->
     <div v-if="showCreateModal || showEditModal" class="modal-overlay" @click.self="closeModal">
-      <div class="modal-content">
+      <div class="modal-content" @click.stop>
         <div class="modal-header">
           <h2>{{ showEditModal ? 'ユーザー編集' : '新規ユーザー作成' }}</h2>
           <button class="btn-close" @click="closeModal">
@@ -163,6 +189,7 @@
         </div>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
@@ -178,11 +205,20 @@ const { userProfile: currentUser, isSysAdmin, isAdmin } = useAuth()
 const toast = useToast()
 const router = useRouter()
 
-// 管理者権限チェック
-if (!isAdmin.value) {
-  toast.error('この画面にアクセスする権限がありません')
-  router.push('/')
-}
+// 管理者権限チェック（userProfileが読み込まれるまで待つ）
+watchEffect(() => {
+  // userProfileが読み込まれた後にチェック
+  if (currentUser.value !== null) {
+    console.log('🔍 [DEBUG admin/users] currentUser:', currentUser.value)
+    console.log('🔍 [DEBUG admin/users] isAdmin:', isAdmin.value)
+    
+    if (!isAdmin.value) {
+      console.error('❌ 権限チェック失敗: isAdmin =', isAdmin.value, ', role =', currentUser.value?.role)
+      toast.error('この画面にアクセスする権限がありません')
+      router.push('/')
+    }
+  }
+})
 
 const users = ref<User[]>([])
 const stores = ref<Store[]>([])
@@ -194,6 +230,10 @@ const showEditModal = ref(false)
 const modalLoading = ref(false)
 const modalError = ref<string | null>(null)
 
+// フィルター
+const filterRole = ref<string>('')
+const filterStoreId = ref<string>('')
+
 const formData = ref({
   uid: '',
   displayName: '',
@@ -203,9 +243,21 @@ const formData = ref({
   storeId: ''
 })
 
-// sysadmin以外のユーザーのみ表示
+// ユーザーをフィルター
 const filteredUsers = computed(() => {
-  return users.value.filter(u => u.role !== 'sysadmin')
+  let result = users.value.filter(u => u.role !== 'sysadmin')
+  
+  // 役割でフィルター
+  if (filterRole.value) {
+    result = result.filter(u => u.role === filterRole.value)
+  }
+  
+  // 店舗でフィルター
+  if (filterStoreId.value) {
+    result = result.filter(u => u.storeId === filterStoreId.value)
+  }
+  
+  return result
 })
 
 // ユーザー一覧を取得
@@ -317,6 +369,8 @@ const deleteUser = async (user: User) => {
 
 // モーダルを閉じる
 const closeModal = () => {
+  console.log('🔍 [DEBUG] closeModal called')
+  console.trace('closeModal stack trace')
   showCreateModal.value = false
   showEditModal.value = false
   modalError.value = null
@@ -392,32 +446,98 @@ onMounted(async () => {
 
 <style scoped>
 .admin-users-page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f9fafb;
 }
 
 .page-header {
-  margin-bottom: 2rem;
+  flex-shrink: 0;
+  background-color: white;
+  padding: 1.5rem;
+  border-bottom: 1px solid #e5e7eb;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
 .page-title {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  font-size: 2rem;
+  font-size: 1.5rem;
   font-weight: bold;
   margin-bottom: 0.5rem;
 }
 
 .page-description {
+  text-align: center;
   color: #6b7280;
+}
+
+.main-content {
+  flex: 1;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2rem;
 }
 
 .page-actions {
   display: flex;
   gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.filters {
+  display: flex;
+  gap: 1.5rem;
+  align-items: end;
   margin-bottom: 2rem;
+  padding: 1.5rem;
+  background-color: white;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.filter-group {
+  flex: 1;
+  max-width: 300px;
+}
+
+.filter-group label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: #374151;
+  font-size: 0.875rem;
+}
+
+.filter-select {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  background-color: white;
+}
+
+.filter-select:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.filter-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background-color: #f3f4f6;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  color: #374151;
+  white-space: nowrap;
 }
 
 .btn {

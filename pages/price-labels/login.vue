@@ -23,7 +23,6 @@
               v-model="email"
               type="email"
               class="form-input"
-              placeholder="chihiro@genkimart.com"
               required
               autocomplete="email"
             />
@@ -36,7 +35,6 @@
               v-model="password"
               type="password"
               class="form-input"
-              placeholder="••••••••"
               required
               autocomplete="current-password"
             />

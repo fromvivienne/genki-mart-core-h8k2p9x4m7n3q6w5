@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { Product } from './useProduct'
 
 export interface CartItem extends Product {
@@ -13,6 +13,9 @@ export interface CartItem extends Product {
 // グローバルな状態として定義（ページ間で共有）
 const cart = ref<CartItem[]>([])
 
+// Firestore同期用のコールバック
+let onCartChange: (() => void) | null = null
+
 export const useCart = () => {
 
   // カートに商品を追加
@@ -24,6 +27,12 @@ export const useCart = () => {
     }
 
     cart.value.push({ ...product })
+    
+    // Firestore同期コールバックを呼ぶ
+    if (onCartChange) {
+      onCartChange()
+    }
+    
     return true
   }
 
@@ -32,6 +41,12 @@ export const useCart = () => {
     const index = cart.value.findIndex(item => item.id === productId)
     if (index !== -1) {
       cart.value.splice(index, 1)
+      
+      // Firestore同期コールバックを呼ぶ
+      if (onCartChange) {
+        onCartChange()
+      }
+      
       return true
     }
     return false
@@ -40,6 +55,11 @@ export const useCart = () => {
   // カートをクリア
   const clearCart = () => {
     cart.value = []
+    
+    // Firestore同期コールバックを呼ぶ
+    if (onCartChange) {
+      onCartChange()
+    }
   }
 
   // 商品情報を編集
@@ -47,9 +67,20 @@ export const useCart = () => {
     const item = cart.value.find(i => i.id === productId)
     if (item) {
       Object.assign(item, updates)
+      
+      // Firestore同期コールバックを呼ぶ
+      if (onCartChange) {
+        onCartChange()
+      }
+      
       return true
     }
     return false
+  }
+
+  // Firestore同期コールバックを設定
+  const setOnCartChange = (callback: () => void) => {
+    onCartChange = callback
   }
 
   // 表示用の商品名を取得（編集されていればそちらを優先）
@@ -95,7 +126,7 @@ export const useCart = () => {
     getDisplayName2,
     getDisplayPrice,
     getDisplayDescription,
-    getDisplayAdditionalInfo
+    getDisplayAdditionalInfo,
+    setOnCartChange
   }
 }
-

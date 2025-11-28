@@ -45,7 +45,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">商品詳細（任意）:</label>
+          <label class="form-label">商品詳細 (任意):</label>
           <input
             v-model="editData.description"
             type="text"
@@ -55,7 +55,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">追加情報（任意）:</label>
+          <label class="form-label">追加情報 (任意):</label>
           <input
             v-model="editData.additionalInfo"
             type="text"

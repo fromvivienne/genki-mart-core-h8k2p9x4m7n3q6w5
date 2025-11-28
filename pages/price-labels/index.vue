@@ -25,7 +25,7 @@
       <div class="left-section">
         <!-- 検索バー -->
         <PriceLabelSearchBar
-          :categories="categories"
+          :categories="categories || []"
           @search="handleSearch"
         />
 
@@ -33,15 +33,15 @@
         <div class="products-table-container">
           <h3 class="section-title">
             <span class="mdi mdi-package-variant"></span>
-            商品一覧 ({{ displayProducts.length }}件)
+            商品一覧 ({{ displayProducts?.length || 0 }}件)
           </h3>
           <div class="table-wrapper">
             <table class="products-table">
               <thead>
                 <tr>
                   <th class="sticky-col sticky-action">操作</th>
-                  <th class="sticky-col sticky-barcode">バーコード</th>
-                  <th class="sticky-col sticky-name">商品名</th>
+                  <th>バーコード</th>
+                  <th>商品名</th>
                   <th>ブランド</th>
                   <th>詳細</th>
                   <th>カテゴリー</th>
@@ -53,15 +53,21 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="product in displayProducts" :key="product.id">
+                <tr v-for="product in displayProducts || []" :key="product.id" :class="{ 'in-cart': isInCart(product.id) }">
                   <td class="sticky-col sticky-action action">
-                    <button class="add-button" @click="handleAddToCart(product)">
-                      <span class="mdi mdi-printer"></span>
-                      追加
+                    <button 
+                      class="add-button" 
+                      :class="{ 'selected': isInCart(product.id) }"
+                      @click="handleAddToCart(product)"
+                      :disabled="isInCart(product.id)"
+                    >
+                      <span v-if="isInCart(product.id)" class="mdi mdi-check-circle"></span>
+                      <span v-else class="mdi mdi-printer"></span>
+                      {{ isInCart(product.id) ? '選択済み' : '追加' }}
                     </button>
                   </td>
-                  <td class="sticky-col sticky-barcode barcode">{{ product.barcode }}</td>
-                  <td class="sticky-col sticky-name product-name">{{ product.name }}</td>
+                  <td class="barcode">{{ product.barcode }}</td>
+                  <td class="product-name">{{ product.name }}</td>
                   <td class="brand">{{ product.name2 }}</td>
                   <td class="description">{{ product.description }}</td>
                   <td class="category">{{ product.className }}</td>
@@ -80,19 +86,20 @@
       <!-- 右側：カート（固定） -->
       <div class="right-section">
         <PriceLabelCart
-          :items="cart"
+          :items="cart || []"
           @edit="handleEditItem"
           @remove="handleRemoveItem"
           @clear="handleClearCart"
           @preview="handlePreview"
+          @distribute="handleDistribute"
         />
       </div>
     </div>
 
     <!-- 編集モーダル -->
     <PriceLabelEditModal
-      :show="showEditModal"
-      :item="editingItem"
+      :show="showEditModal || false"
+      :item="editingItem || null"
       @close="showEditModal = false"
       @save="handleSaveEdit"
     />
@@ -108,7 +115,11 @@ import type { CartItem } from '~/composables/useCart'
 
 // Composables
 const { products, categories, loading, error, loadProducts, searchByBarcode, search } = useProduct()
-const { cart, addToCart, removeFromCart, clearCart, updateCartItem } = useCart()
+const { cart, addToCart, removeFromCart, clearCart, updateCartItem, setOnCartChange } = useCart()
+
+// Firestore同期を有効化
+useCartSync(cart, setOnCartChange)
+
 const toast = useToast()
 const router = useRouter()
 
@@ -192,9 +203,14 @@ const handleSaveEdit = (data: Partial<CartItem>) => {
   }
 }
 
+// カートに商品が入っているかチェック
+const isInCart = (productId: string): boolean => {
+  return cart.value.some(item => item.id === productId)
+}
+
 // カートから削除
 const handleRemoveItem = (id: string) => {
-  if (confirm('この商品をカートから削除しますか？')) {
+  if (confirm('カート内の商品をすべて削除しますか？')) {
     removeFromCart(id)
     toast.success('商品を削除しました')
   }
@@ -211,6 +227,13 @@ const handlePreview = () => {
   console.log('印刷プレビューボタンクリック: カート内の商品数 =', cart.value.length)
   console.log('カートの内容:', cart.value)
   router.push('/price-labels/preview')
+}
+
+// 店舗配信へ
+const handleDistribute = () => {
+  console.log('店舗配信ボタンクリック: カート内の商品数 =', cart.value.length)
+  console.log('カートの内容:', cart.value)
+  router.push('/price-labels/distribute')
 }
 </script>
 
@@ -254,6 +277,7 @@ const handlePreview = () => {
 .header-actions {
   display: flex;
   gap: 0.75rem;
+  align-items: center;
 }
 
 .header-button {
@@ -360,7 +384,7 @@ const handlePreview = () => {
 
 .products-table th {
   padding: 0.75rem 1rem;
-  text-align: left;
+  text-align: center;
   font-weight: 600;
   color: #374151;
   border-bottom: 2px solid #e5e7eb;
@@ -381,19 +405,41 @@ const handlePreview = () => {
   border-bottom: none;
 }
 
+/* カートに追加済みの行 */
+.products-table tbody tr.in-cart {
+  background-color: #f3f4f6;
+  opacity: 0.7;
+}
+
+.products-table tbody tr.in-cart:hover {
+  background-color: #e5e7eb;
+}
+
+/* カートに追加済みの行の固定列 */
+.products-table tbody tr.in-cart .sticky-col {
+  background-color: #f3f4f6;
+}
+
+.products-table tbody tr.in-cart:hover .sticky-col {
+  background-color: #e5e7eb;
+}
+
 .barcode {
   font-family: monospace;
   font-size: 0.8rem;
   color: #6b7280;
+  min-width: 120px;
 }
 
 .product-name {
   font-weight: 500;
   color: #1f2937;
+  max-width: 300px;
 }
 
 .brand {
   color: #6b7280;
+  max-width: 100px;
 }
 
 .category {
@@ -455,25 +501,33 @@ const handlePreview = () => {
   min-width: 100px;
 }
 
-.sticky-barcode {
-  left: 100px;
-  min-width: 120px;
-}
-
-.sticky-name {
-  left: 220px;
-  min-width: 200px;
-}
-
 /* 固定列の右側に影をつける */
-.sticky-name::after {
+.sticky-action::after {
   content: '';
   position: absolute;
   right: 0;
   top: 0;
   bottom: 0;
   width: 10px;
-  background: linear-gradient(to right, rgba(0,0,0,0.1), transparent);
+  pointer-events: none;
+  border-right: 1px solid #e5e7eb;
+}
+
+/* 全列の右側に仕切り線をつける（最後の列以外） */
+.products-table th:not(:last-child),
+.products-table td:not(:last-child) {
+  position: relative;
+}
+
+.products-table th:not(:last-child)::after,
+.products-table td:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: #e5e7eb;
   pointer-events: none;
 }
 
@@ -499,8 +553,20 @@ const handlePreview = () => {
   width: 80px;
 }
 
-.add-button:hover {
+.add-button:hover:not(:disabled) {
   background-color: #2563eb;
+}
+
+.add-button:disabled {
+  cursor: not-allowed;
+}
+
+.add-button.selected {
+  background-color: #10b981;
+}
+
+.add-button.selected:hover {
+  background-color: #10b981;
 }
 
 .add-button .mdi {

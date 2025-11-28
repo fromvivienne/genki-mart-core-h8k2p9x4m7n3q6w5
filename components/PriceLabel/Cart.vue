@@ -3,7 +3,7 @@
     <div class="cart-header">
       <h3 class="cart-title">
         <span class="mdi mdi-cart"></span>
-        選択した商品 ({{ items.length }}件)
+        印刷カート ({{ items.length }}件)
       </h3>
       <button v-if="items.length > 0" class="clear-button" @click="handleClearAll">
         <span class="mdi mdi-delete-sweep"></span>
@@ -35,14 +35,23 @@
       </div>
     </div>
 
-    <button
-      v-if="items.length > 0"
-      class="preview-button"
-      @click="handlePreview"
-    >
-      <span class="mdi mdi-printer"></span>
-      印刷プレビュー
-    </button>
+    <div v-if="items.length > 0" class="button-group">
+      <button
+        class="distribute-button"
+        @click="handleDistribute"
+      >
+        <span class="mdi mdi-send"></span>
+        店舗配信
+      </button>
+      
+      <button
+        class="preview-button"
+        @click="handlePreview"
+      >
+        <span class="mdi mdi-printer"></span>
+        印刷プレビュー
+      </button>
+    </div>
   </div>
 </template>
 
@@ -58,6 +67,7 @@ const emit = defineEmits<{
   (e: 'remove', id: string): void
   (e: 'clear'): void
   (e: 'preview'): void
+  (e: 'distribute'): void
 }>()
 
 const { getDisplayName, getDisplayName2, getDisplayPrice } = useCart()
@@ -78,6 +88,10 @@ const handleClearAll = () => {
 
 const handlePreview = () => {
   emit('preview')
+}
+
+const handleDistribute = () => {
+  emit('distribute')
 }
 </script>
 
@@ -279,6 +293,42 @@ const handlePreview = () => {
 }
 
 .preview-button .mdi {
+  font-size: 1.5rem;
+}
+
+/* ボタングループ */
+.button-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.distribute-button {
+  width: 100%;
+  padding: 1rem;
+  background-color: #3b82f6;
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.distribute-button:hover {
+  background-color: #2563eb;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.distribute-button .mdi {
   font-size: 1.5rem;
 }
 

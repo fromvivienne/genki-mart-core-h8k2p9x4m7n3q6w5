@@ -5,6 +5,7 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
+    "dev:host": "nuxt dev --host 0.0.0.0",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
@@ -13,11 +14,14 @@
     "deploy:firestore": "firebase deploy --only firestore",
     "deploy:storage": "firebase deploy --only storage",
     "setup:initial-data": "tsx scripts/setup-initial-data.ts",
-    "setup:initial-data:prod": "SETUP_ENV=production tsx scripts/setup-initial-data.ts"
+    "setup:initial-data:prod": "SETUP_ENV=production tsx scripts/setup-initial-data.ts",
+    "setup:test-users": "tsx scripts/create-test-users.ts",
+    "setup:test-users:prod": "SETUP_ENV=production tsx scripts/create-test-users.ts"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",
     "firebase": "^12.0.0",
+    "html5-qrcode": "^2.3.8",
     "jsbarcode": "^3.12.1",
     "nuxt": "^4.0.1",
     "vue": "^3.5.17",
@@ -25,6 +29,7 @@
   },
   "devDependencies": {
     "@vite-pwa/nuxt": "^1.0.7",
+    "firebase-admin": "^12.0.0",
     "tsx": "^4.7.0"
   }
 }
