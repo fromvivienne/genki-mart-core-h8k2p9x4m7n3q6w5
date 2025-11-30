@@ -2,7 +2,9 @@
   <div class="mobile-page">
     <!-- ヘッダー -->
     <div class="header">
-      <h1>📱 スマホスキャナー</h1>
+      <div class="header-icon">
+        <img src="/images/genki_aka.jpg" alt="Genki Mart">
+      </div>
       <div class="user-info" v-if="user">
         <span class="mdi mdi-account-circle"></span>
         {{ user.email }}
@@ -99,9 +101,7 @@ definePageMeta({
 const { user } = useAuth()
 const { products, loadProducts, searchByBarcode } = useProduct()
 const { cart, cartCount, isEmpty, addToCart, removeFromCart, clearCart, setOnCartChange } = useCart()
-
-// Firestore同期を有効化
-useCartSync(cart, setOnCartChange)
+const { initSync, cleanupSync } = useCartSync()
 
 const toast = useToast()
 
@@ -110,7 +110,16 @@ const showScanner = ref(false)
 
 // 商品データを読み込み
 onMounted(async () => {
+  // カート同期を初期化
+  initSync(cart, setOnCartChange)
+  
+  // 商品データを読み込み
   await loadProducts()
+})
+
+// クリーンアップ
+onUnmounted(() => {
+  cleanupSync()
 })
 
 // スキャナーを開く
@@ -163,7 +172,7 @@ const handleClearCart = () => {
 <style scoped>
 .mobile-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #f5f5f5;
   display: flex;
   flex-direction: column;
 }
@@ -171,16 +180,24 @@ const handleClearCart = () => {
 /* ヘッダー */
 .header {
   background: rgba(255, 255, 255, 0.95);
-  padding: 1.5rem;
+  padding: 1rem 1.5rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  text-align: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
-.header h1 {
-  margin: 0 0 0.5rem 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #1f2937;
+.header-icon {
+  display: flex;
+  align-items: center;
+}
+
+.header-icon img {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .user-info {

@@ -58,6 +58,19 @@ export default defineNuxtConfig({
     preset: 'static'
   },
   
+  // Vite設定（ngrok対応）
+  vite: {
+    server: {
+      // ngrokなどの外部ホストを許可
+      allowedHosts: [
+        'localhost',
+        '.ngrok-free.app',
+        '.ngrok-free.dev',
+        '.ngrok.io'
+      ]
+    }
+  },
+  
   // ランタイム設定
   runtimeConfig: {
     // クライアントでも公開する変数

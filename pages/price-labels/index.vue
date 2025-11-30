@@ -4,9 +4,28 @@
     <div class="header">
       <div class="header-content">
         <h1 class="header-title">
-          <span class="mdi mdi-tag-multiple"></span> 値札作成システム
+          <span class="mdi mdi-tag-multiple"></span> 値札作成
         </h1>
         <div class="header-actions">
+          <!-- ログイン状態表示 -->
+          <div class="auth-status">
+            <div v-if="isAuthenticated" class="logged-in">
+              <span class="mdi mdi-account-circle"></span>
+              <span class="user-info">{{ user?.email || 'ログイン中' }}</span>
+              <span class="sync-badge">
+                <span class="mdi mdi-cloud-check"></span>
+                カート同期ON
+              </span>
+            </div>
+            <div v-else class="logged-out">
+              <span class="mdi mdi-account-off"></span>
+              <span>未ログイン（カート同期OFF）</span>
+              <NuxtLink to="/price-labels/login" class="login-link">
+                ログイン
+              </NuxtLink>
+            </div>
+          </div>
+          
           <NuxtLink to="/price-labels/manage" class="header-button">
             <span class="mdi mdi-cog"></span>
             CSV管理
@@ -42,11 +61,11 @@
                   <th class="sticky-col sticky-action">操作</th>
                   <th>バーコード</th>
                   <th>商品名</th>
+                  <th>価格</th>
                   <th>ブランド</th>
                   <th>詳細</th>
                   <th>カテゴリー</th>
                   <th>単位</th>
-                  <th>価格</th>
                   <th>有効</th>
                   <th>作成日</th>
                   <th>更新日</th>
@@ -68,11 +87,11 @@
                   </td>
                   <td class="barcode">{{ product.barcode }}</td>
                   <td class="product-name">{{ product.name }}</td>
+                  <td class="price">${{ product.salesPrice.toFixed(2) }}</td>
                   <td class="brand">{{ product.name2 }}</td>
                   <td class="description">{{ product.description }}</td>
                   <td class="category">{{ product.className }}</td>
                   <td class="unit">{{ product.unitName }}</td>
-                  <td class="price">${{ product.salesPrice.toFixed(2) }}</td>
                   <td class="enabled">{{ product.enabled ? '有効' : '無効' }}</td>
                   <td class="date">{{ product.createdAt ? new Date(product.createdAt).toLocaleDateString('ja-JP') : '-' }}</td>
                   <td class="date">{{ product.updatedAt ? new Date(product.updatedAt).toLocaleDateString('ja-JP') : '-' }}</td>
@@ -116,9 +135,8 @@ import type { CartItem } from '~/composables/useCart'
 // Composables
 const { products, categories, loading, error, loadProducts, searchByBarcode, search } = useProduct()
 const { cart, addToCart, removeFromCart, clearCart, updateCartItem, setOnCartChange } = useCart()
-
-// Firestore同期を有効化
-useCartSync(cart, setOnCartChange)
+const { user, isAuthenticated, checkAuth } = useAuth()
+const { initSync, cleanupSync } = useCartSync()
 
 const toast = useToast()
 const router = useRouter()
@@ -132,8 +150,26 @@ const editingItem = ref<CartItem | null>(null)
 
 // 初回ロード
 onMounted(async () => {
+  console.log('📍 ページマウント開始')
+  
+  // 認証状態をチェック（ログインは強制しない）
+  await checkAuth()
+  console.log('🔐 認証状態チェック完了:', isAuthenticated.value ? 'ログイン中' : '未ログイン')
+  
+  // カート同期を初期化
+  initSync(cart, setOnCartChange)
+  
+  // 商品データを読み込み
   await loadProducts()
   displayProducts.value = products.value
+  
+  console.log('📍 ページマウント完了')
+})
+
+// コンポーネントのクリーンアップ
+onUnmounted(() => {
+  console.log('📍 ページアンマウント')
+  cleanupSync()
 })
 
 // products が変更されたら displayProducts も更新
@@ -278,6 +314,77 @@ const handleDistribute = () => {
   display: flex;
   gap: 0.75rem;
   align-items: center;
+}
+
+.auth-status {
+  margin-right: 1rem;
+  padding-right: 1rem;
+  border-right: 2px solid #e5e7eb;
+}
+
+.logged-in,
+.logged-out {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.logged-in {
+  color: #059669;
+  font-weight: 600;
+}
+
+.logged-in .mdi {
+  font-size: 1.5rem;
+}
+
+.user-info {
+  color: #374151;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background-color: #d1fae5;
+  color: #065f46;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sync-badge .mdi {
+  font-size: 1rem;
+}
+
+.logged-out {
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.logged-out .mdi {
+  font-size: 1.25rem;
+}
+
+.login-link {
+  padding: 0.375rem 0.75rem;
+  background-color: #3b82f6;
+  color: white;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s;
+}
+
+.login-link:hover {
+  background-color: #2563eb;
 }
 
 .header-button {

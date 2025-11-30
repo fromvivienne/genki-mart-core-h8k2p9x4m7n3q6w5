@@ -55,8 +55,16 @@ const startScanner = async () => {
 
     const config = {
       fps: 10,
-      qrbox: { width: 250, height: 250 },
-      aspectRatio: 1.0
+      qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+        // バーコード読み取り枠：画面幅の90%、横長に
+        const width = Math.floor(viewfinderWidth * 0.9)
+        const height = Math.floor(width * 0.4)
+        return { width, height }
+      },
+      videoConstraints: {
+        facingMode: 'environment',
+        aspectRatio: { ideal: 16/9 }
+      }
     }
 
     await html5QrCode.start(
@@ -75,6 +83,24 @@ const startScanner = async () => {
     )
 
     isScanning.value = true
+    
+    // カメラ起動後、videoとcanvasのサイズを強制的に調整
+    nextTick(() => {
+      const video = document.querySelector('#reader video') as HTMLVideoElement
+      const canvas = document.querySelector('#reader canvas') as HTMLCanvasElement
+      const container = document.querySelector('.scanner-container') as HTMLElement
+      
+      if (video && container) {
+        video.style.width = '100%'
+        video.style.height = '100%'
+        video.style.objectFit = 'cover'
+      }
+      if (canvas && container) {
+        canvas.style.width = '100%'
+        canvas.style.height = '100%'
+        canvas.style.objectFit = 'cover'
+      }
+    })
   } catch (error) {
     console.error('カメラの起動に失敗:', error)
     alert('カメラの起動に失敗しました。カメラの権限を確認してください。')
@@ -134,14 +160,12 @@ onUnmounted(() => {
 }
 
 .modal-container {
-  width: 90%;
-  max-width: 500px;
+  width: 100%;
+  height: 40vh;
   background-color: white;
-  border-radius: 1rem;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  max-height: 90vh;
 }
 
 .modal-header {
@@ -185,11 +209,12 @@ onUnmounted(() => {
 .scanner-container {
   position: relative;
   width: 100%;
-  min-height: 400px;
+  flex: 1;
   background-color: #000;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 .loading {
@@ -208,7 +233,36 @@ onUnmounted(() => {
 }
 
 #reader {
-  width: 100%;
+  width: 100% !important;
+  height: 100% !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+}
+
+#reader > div {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+#reader video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+}
+
+#reader canvas {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
 }
 
 .scanner-info {
@@ -247,12 +301,9 @@ onUnmounted(() => {
 /* レスポンシブ */
 @media (max-width: 768px) {
   .modal-container {
-    width: 95%;
-    max-height: 95vh;
-  }
-
-  .scanner-container {
-    min-height: 300px;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
   }
 }
 </style>

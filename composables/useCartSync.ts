@@ -1,73 +1,39 @@
-import { watch, onMounted } from 'vue'
+import { watch } from 'vue'
+import type { Ref } from 'vue'
 
+// グローバルな同期状態管理
+let syncInitialized = false
 let unsubscribe: (() => void) | null = null
 let isLocalUpdate = false
 
-export const useCartSync = (cart: any, setOnCartChange: (callback: () => void) => void) => {
-  // クライアント側でのみ実行
+export const useCartSync = () => {
+  // サーバーサイドでは何もしない
   if (process.server) {
     return {
-      syncCart: () => {},
-      saveCartToFirestore: () => {}
+      initSync: () => {},
+      cleanupSync: () => {}
     }
   }
 
-  // Firestore同期関数（動的にインポート）
-  const syncCart = async () => {
+  // Firestoreにカートを保存する関数
+  const saveCartToFirestore = async (cart: Ref<any[]>) => {
     try {
-      const { useFirestore } = await import('./useFirestore')
-      const { useAuth } = await import('./useAuth')
-      const { doc, onSnapshot } = await import('firebase/firestore')
-
-      const { db } = useFirestore()
+      const { $firebase } = useNuxtApp()
       const { user } = useAuth()
-
-      if (!user.value || !db) return
-
-      const cartRef = doc(db, 'carts', user.value.uid)
-      
-      console.log('🔄 カート同期を開始します...')
-      
-      // Firestoreの変更を監視
-      if (!unsubscribe) {
-        unsubscribe = onSnapshot(cartRef, (snapshot) => {
-          console.log('📥 Firestoreからデータを受信:', snapshot.exists())
-          if (snapshot.exists() && !isLocalUpdate) {
-            const data = snapshot.data()
-            if (data?.items) {
-              console.log('✅ カートを更新:', data.items.length, '件')
-              cart.value = data.items
-            }
-          }
-          isLocalUpdate = false
-        }, (error) => {
-          console.error('❌ カート同期エラー:', error)
-        })
-      }
-    } catch (error) {
-      console.error('❌ カート同期の初期化エラー:', error)
-    }
-  }
-
-  // カートをFirestoreに保存
-  const saveCartToFirestore = async () => {
-    try {
-      const { useFirestore } = await import('./useFirestore')
-      const { useAuth } = await import('./useAuth')
       const { doc, setDoc } = await import('firebase/firestore')
 
-      const { db } = useFirestore()
-      const { user } = useAuth()
-
-      if (!user.value || !db) {
+      if (!user.value || !$firebase.db) {
         console.warn('⚠️ ユーザーまたはDBが未初期化のため保存をスキップ')
         return
       }
 
-      isLocalUpdate = true
-      const cartRef = doc(db, 'carts', user.value.uid)
+      // 環境に応じたコレクション名を取得
+      const collectionName = useFirestoreCollection('carts')
       
-      console.log('💾 Firestoreにカートを保存:', cart.value.length, '件')
+      isLocalUpdate = true
+      const cartRef = doc($firebase.db, collectionName, user.value.uid)
+      
+      console.log('💾 Firestoreにカートを保存:', cart.value.length, '件', collectionName, user.value.uid)
       
       await setDoc(cartRef, {
         items: cart.value,
@@ -81,35 +47,97 @@ export const useCartSync = (cart: any, setOnCartChange: (callback: () => void) =
     }
   }
 
-  // カート変更時のコールバックを設定
-  setOnCartChange(() => {
-    console.log('🔔 カート変更を検知、Firestoreに保存します')
-    saveCartToFirestore()
-  })
-
-  // ユーザーログイン状態を監視（クライアント側のみ）
-  if (process.client) {
-    import('./useAuth').then(({ useAuth }) => {
+  // Firestoreからカートを同期する関数
+  const syncCart = async (cart: Ref<any[]>) => {
+    try {
+      const { $firebase } = useNuxtApp()
       const { user } = useAuth()
+      const { doc, onSnapshot } = await import('firebase/firestore')
+
+      if (!user.value || !$firebase.db) {
+        console.warn('⚠️ ユーザーまたはDBが未初期化のため同期をスキップ')
+        return
+      }
+
+      // 環境に応じたコレクション名を取得
+      const collectionName = useFirestoreCollection('carts')
+      const cartRef = doc($firebase.db, collectionName, user.value.uid)
       
-      watch(() => user.value, (newUser) => {
-        console.log('👤 ユーザー状態変更:', newUser?.email || 'ログアウト')
-        if (newUser) {
-          syncCart()
-        } else {
-          // ログアウト時はリスナーを解除してカートをクリア
-          if (unsubscribe) {
-            unsubscribe()
-            unsubscribe = null
+      console.log('🔄 カート同期を開始します...', collectionName, user.value.uid)
+      
+      // 既存のリスナーがあれば解除
+      if (unsubscribe) {
+        console.log('🔄 既存のリスナーを解除します')
+        unsubscribe()
+        unsubscribe = null
+      }
+      
+      // Firestoreの変更を監視
+      unsubscribe = onSnapshot(cartRef, (snapshot) => {
+        console.log('📥 Firestoreからデータを受信:', snapshot.exists())
+        if (snapshot.exists() && !isLocalUpdate) {
+          const data = snapshot.data()
+          if (data?.items) {
+            console.log('✅ カートを更新:', data.items.length, '件')
+            cart.value = data.items
           }
-          cart.value = []
         }
-      }, { immediate: true })
+        isLocalUpdate = false
+      }, (error) => {
+        console.error('❌ カート同期エラー:', error)
+      })
+    } catch (error) {
+      console.error('❌ カート同期の初期化エラー:', error)
+    }
+  }
+
+  // 同期を初期化
+  const initSync = (cart: Ref<any[]>, setOnCartChange: (callback: () => void) => void) => {
+    if (syncInitialized) {
+      console.log('⚠️ カート同期は既に初期化されています')
+      return
+    }
+
+    console.log('🎯 カート同期の初期化を開始します')
+    syncInitialized = true
+
+    // カート変更時のコールバックを設定
+    setOnCartChange(() => {
+      console.log('🔔 カート変更を検知、Firestoreに保存します')
+      saveCartToFirestore(cart)
     })
+
+    // ユーザーログイン状態を監視
+    const { user } = useAuth()
+    
+    watch(() => user.value, (newUser) => {
+      console.log('👤 ユーザー状態変更:', newUser?.email || 'ログアウト')
+      if (newUser) {
+        syncCart(cart)
+      } else {
+        // ログアウト時はリスナーを解除してカートをクリア
+        if (unsubscribe) {
+          console.log('🔄 ログアウト時にリスナーを解除します')
+          unsubscribe()
+          unsubscribe = null
+        }
+        cart.value = []
+      }
+    }, { immediate: true })
+  }
+
+  // クリーンアップ
+  const cleanupSync = () => {
+    if (unsubscribe) {
+      console.log('🧹 カート同期をクリーンアップします')
+      unsubscribe()
+      unsubscribe = null
+    }
+    syncInitialized = false
   }
 
   return {
-    syncCart,
-    saveCartToFirestore
+    initSync,
+    cleanupSync
   }
 }

@@ -3,9 +3,12 @@
     <!-- ヘッダー -->
     <div class="header">
       <div class="header-content">
+        <h1 class="header-title">
+          Genki
+        </h1>
         <img src="/images/genki_aka.jpg" alt="Genki Mart" class="header-logo" />
         <h1 class="header-title">
-          <span class="mdi mdi-store"></span> Genki Mart
+          Mart
         </h1>
       </div>
     </div>
@@ -57,6 +60,17 @@
             説明資料
           </h2>
           <div class="menu-list">
+            <!-- 値札作成の基本 -->
+            <NuxtLink to="/docs/price-label-basic" class="menu-card docs-card">
+              <div class="menu-icon">
+                <span class="mdi mdi-book-open-page-variant"></span>
+              </div>
+              <div class="menu-content">
+                <h3 class="menu-title">値札作成の基本</h3>
+                <p class="menu-description">値札作成システムの基本的な使い方</p>
+              </div>
+            </NuxtLink>
+
             <!-- 値札配信通知システム -->
             <NuxtLink to="/docs/price-label-notification" class="menu-card docs-card">
               <div class="menu-icon">
@@ -65,6 +79,17 @@
               <div class="menu-content">
                 <h3 class="menu-title">値札配信通知システム</h3>
                 <p class="menu-description">店舗への値札配信と通知の仕組み</p>
+              </div>
+            </NuxtLink>
+
+            <!-- スマホスキャナーの使い方 -->
+            <NuxtLink to="/docs/mobile-scanner-guide" class="menu-card docs-card">
+              <div class="menu-icon">
+                <span class="mdi mdi-cellphone-link"></span>
+              </div>
+              <div class="menu-content">
+                <h3 class="menu-title">スマホスキャナーの使い方</h3>
+                <p class="menu-description">スマホとPCの連動スキャン機能</p>
               </div>
             </NuxtLink>
           </div>
@@ -154,6 +179,7 @@ watch([userProfile, isAdmin], () => {
   padding: 1rem 2rem;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 1rem;
 }
 

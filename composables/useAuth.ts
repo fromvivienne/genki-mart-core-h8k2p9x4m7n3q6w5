@@ -1,11 +1,13 @@
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import type { User, UserRole } from '~/types/auth'
 
+// グローバルな状態（アプリ全体で共有）
+const user = ref<any>(null)  // Firebase Auth User
+const userProfile = ref<User | null>(null)  // Firestoreのユーザー情報
+const loading = ref(false)
+const error = ref<string | null>(null)
+
 export const useAuth = () => {
-  const user = ref<any>(null)  // Firebase Auth User
-  const userProfile = ref<User | null>(null)  // Firestoreのユーザー情報
-  const loading = ref(false)
-  const error = ref<string | null>(null)
 
   // Firestoreからユーザー情報を取得
   const loadUserProfile = async (uid: string) => {
